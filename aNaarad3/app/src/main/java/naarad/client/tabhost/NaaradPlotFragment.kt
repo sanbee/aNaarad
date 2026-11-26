@@ -143,6 +143,31 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         viewModel.onDataArrivalCallback = { json ->
             publishJSON(json, force = false)
         }
+        viewModel.getLastPlotTimeMs = { nodeId ->
+            val map = NaaradUtils.nodeID2NdxMap
+            val seriesIndex = map[nodeId]
+            if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
+                val list = synchronized(nodeSeriesData[seriesIndex]) { nodeSeriesData[seriesIndex].toList() }
+                if (list.isNotEmpty()) (list.last().x + baseTimestampState.value).toLong() else 0L
+            } else {
+                0L
+            }
+        }
+        viewModel.publishJSONCallback = { message, force ->
+            activity?.runOnUiThread {
+                publishJSON(message, force = force)
+            }
+        }
+        viewModel.publishJSONHistoryCallback = { jsonList, startIndex ->
+            activity?.runOnUiThread {
+                publishJSON(jsonList, startIndex = startIndex)
+            }
+        }
+        viewModel.updateChartCallback = {
+            activity?.runOnUiThread {
+                updateVicoChart()
+            }
+        }
         nConnected = true
         viewModel.apply {
             startEngine()

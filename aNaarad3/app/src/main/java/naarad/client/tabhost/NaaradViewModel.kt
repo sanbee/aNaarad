@@ -24,7 +24,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -35,6 +34,10 @@ import kotlin.math.roundToLong
 
 class NaaradViewModel(application: Application) : AndroidViewModel(application) {
     var onDataArrivalCallback: ((String) -> Unit)? = null
+    var getLastPlotTimeMs: ((Int) -> Long)? = null
+    var publishJSONCallback: ((String, Boolean) -> Unit)? = null
+    var publishJSONHistoryCallback: ((ArrayList<String>, Int) -> Unit)? = null
+    var updateChartCallback: (() -> Unit)? = null
 
     private var allDone = false
     private var sensorJob: Job? = null
@@ -106,6 +109,8 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 if (publish && messagesArray[i].isNotEmpty()) {
+                    publishJSONHistoryCallback?.invoke(messagesArray[i], 0)
+
                     val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
                     if (lastValidMsg != null) {
                         try {
@@ -113,13 +118,7 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
                             val jsonEnd = lastValidMsg.lastIndexOf('}')
                             if (jsonStart >= 0 && jsonEnd > jsonStart) {
                                 val jsonStr = lastValidMsg.substring(jsonStart, jsonEnd + 1)
-                                val json = JSONObject(jsonStr)
-                                val temp = json.optDouble("degc", Double.NaN)
-                                val nodeId = json.optInt("node_id", -1)
                                 onDataArrivalCallback?.invoke(jsonStr)
-                                if (nodeId >= 0 && !temp.isNaN()) {
-                                    // Let callback handle it entirely
-                                }
                             }
                         } catch (e: Exception) {
                             Log.d("NaaradViewModel", "Error parsing JSON: ${e.message}")
@@ -188,7 +187,7 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
 
         try {
             if (getHistory) {
-                naaradGetDataHistoryEngine(keys, socket)
+                val m = naaradGetDataHistoryEngine(keys, socket)
             } else {
                 naaradGetCurrentDataEngine(keys, socket)
             }
@@ -196,6 +195,25 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
             Log.d("NaaradViewModel", "Error: " + e.message)
         } finally {
             closeNaaradSocket()
+        }
+    }
+
+    private fun parseTimestampFromMessage(message: String): Long {
+        return try {
+            val jsonStart = message.indexOf('{')
+            val jsonEnd = message.lastIndexOf('}')
+            if (jsonStart >= 0 && jsonEnd > jsonStart) {
+                val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
+                var timestamp = json.optDouble("time", System.currentTimeMillis().toDouble())
+                if (timestamp > 0 && timestamp < 10_000_000_000.0) {
+                    timestamp *= 1000.0
+                }
+                timestamp.toLong()
+            } else {
+                System.currentTimeMillis()
+            }
+        } catch (e: Exception) {
+            System.currentTimeMillis()
         }
     }
 
@@ -211,34 +229,63 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
             val firstMsg = messages.getOrNull(0) ?: ""
 
             if (firstMsg.contains("{")) {
+                val latestTimeMs = parseTimestampFromMessage(firstMsg)
+                val firstNode = keys[0]
+
+                val lastPlotTimeMs = getLastPlotTimeMs?.invoke(firstNode) ?: 0L
+
+                val timeDiffMs = latestTimeMs - lastPlotTimeMs
+                var gotHistory = false
+
+                if (lastPlotTimeMs > 0 && timeDiffMs > NaaradUtils.livePlotReSyncTimescale * 1000L) {
+                    Log.d("syncData", "Gap of ${"%.2f".format(timeDiffMs / 60000F)}m > "
+                          +"${"%.2f".format(NaaradUtils.livePlotReSyncTimescale * 1000L / 60000F)}m "
+                          +"for node $firstNode. Fetching history...")
+
+                    closeNaaradSocket()
+                    val histSocket = openNaaradSocket(host, port, "syncData") ?: return
+                    activeSocket = histSocket
+                    val hmessages = naaradGetDataHistoryEngine(keys, histSocket, publish = false)
+                    if (hmessages != null) {
+                        gotHistory = true
+                        for (nodeid in keys) {
+                            val nodeHistMessages = hmessages.getOrNull(NaaradUtils.nodeID2NdxMap[nodeid] ?: 0) ?: ArrayList()
+                            val lastT = getLastPlotTimeMs?.invoke(nodeid) ?: 0L
+
+                            if (nodeHistMessages.isNotEmpty()) {
+                                if (lastT > 0L) {
+                                    val n = nodeHistMessages.indexOfFirst { msg ->
+                                        parseTimestampFromMessage(msg) > lastT
+                                    }
+                                    if (n != -1) {
+                                        publishJSONHistoryCallback?.invoke(nodeHistMessages, n)
+                                    }
+                                } else {
+                                    for (msg in nodeHistMessages) {
+                                        publishJSONCallback?.invoke(msg, true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    updateChartCallback?.invoke()
+                }
+
                 for (m in messages) {
                     if (allDone || sensorJob?.isActive == false) break
                     if (m.contains("{")) {
-                        try {
-                            val jsonStart = m.indexOf('{')
-                            val jsonEnd = m.lastIndexOf('}')
-                            if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                                val jsonStr = m.substring(jsonStart, jsonEnd + 1)
-                                val json = JSONObject(jsonStr)
-                                val temp = json.optDouble("degc", Double.NaN)
-                                val nodeId = json.optInt("node_id", -1)
-                                onDataArrivalCallback?.invoke(jsonStr)
-                                if (nodeId >= 0 && !temp.isNaN()) {
-                                    // Let fragment append to history via callback
-                                }
-                            }
-                        } catch(e: Exception) {
-                            Log.d("NaaradViewModel", "Error parsing JSON: ${e.message}")
-                        }
+                        publishJSONCallback?.invoke(m, gotHistory)
                     }
                 }
+                updateChartCallback?.invoke()
             }
         } catch (e: Exception) {
             Log.d("NaaradViewModel", "Error in syncData: ${e.message}")
         } finally {
             try {
-                activeSocket?.getOutputStream()?.let {
-                    val writer = PrintWriter(it, true)
+                activeSocket?.getOutputStream()?.let { outStream ->
+                    val writer = PrintWriter(outStream, true)
                     finishNaaradProtocol(writer)
                 }
             } catch (ignored: Exception) {}
@@ -251,6 +298,7 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
         val keys = NaaradUtils.getKeysAsArray(NaaradUtils.nodeID2NdxMap)
 
         naaradGetData(keys, getHistory = true)
+        updateChartCallback?.invoke()
 
         while (!allDone && sensorJob?.isActive == true) {
             val pingTO: Long = ((NaaradUtils.livePingTimeout) * 1000).roundToLong()
