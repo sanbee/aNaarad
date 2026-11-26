@@ -70,7 +70,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     private var apiLevel = 0
     var myApp: NaaradApp? = null
 
-    protected var mSensorDataSource: SensorDataSource? = null
+    private val viewModel: NaaradViewModel by lazy { androidx.lifecycle.ViewModelProvider(requireActivity())[NaaradViewModel::class.java] }
     private var nConnected = false
     var mMainActivityCallback: nPlotDataArrivalListener? = null
 
@@ -140,9 +140,13 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
             NaaradChartScreen()
         }
 
-        mSensorDataSource = SensorDataSource()
+        viewModel.onDataArrivalCallback = { json ->
+            publishJSON(json, force = false)
+        }
         nConnected = true
-        mSensorDataSource?.execute()
+        viewModel.apply {
+            startEngine()
+        }
 
         return rootView
     }
@@ -337,11 +341,11 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     }
     
     fun abortSleeperForTimeoutChange() {
-        mSensorDataSource?.abortSleeper()
+        viewModel.onScreenWake()
     }
 
     fun stopDataSource() {
-        mSensorDataSource?.finish()
+        viewModel.finish()
     }
 
 
@@ -365,10 +369,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
             val action = intent?.action
             if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
                 Log.d("NaaradPlotFragment", "Device woke up ($action) - resetting sleeper")
-                mSensorDataSource?.let { ds ->
-                    ds.sleeper.reset()
-                    ds.abortSleeper()
-                }
+                viewModel.onScreenWake()
             }
         }
     }
@@ -470,304 +471,4 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         }
     }
     
-    protected inner class SensorDataSource {
-        protected var nodeid: Int = 0
-        @Volatile var allDone = false
-        private var sensorJob: Job? = null
-
-        val isRunning: Boolean
-            get() = !allDone && sensorJob?.isActive == true
-
-        val isCancelled: Boolean
-            get() = allDone || sensorJob?.isCancelled == true
-
-        private var doReDraw = true
-        protected var x0: Double = 0.0
-        protected var y0: Double = 0.0
-        protected var stopRecording: Boolean = false
-        private var activeSocket: Socket? = null
-
-        val sleeper = iSleep()
-
-        fun abortSleeper() {
-            sleeper.abort()
-        }
-
-        fun finish() {
-            allDone = true
-            sleeper.abort()
-            sensorJob?.cancel()
-            try {
-                activeSocket?.close()
-            } catch (ignored: Exception) {}
-        }
-
-        fun cancel(mayInterruptIfRunning: Boolean) {
-            finish()
-        }
-
-        fun execute() {
-            sensorJob?.cancel()
-            sensorJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                doInBackground()
-            }
-        }
-
-        private fun openNaaradSocket(host: String, port: Int, client: String=""): Socket? {
-            val socket = activeSocket ?: naaradSocket(host, port)?.also { activeSocket = it } ?: run {
-                Log.d(client, "Error in openNaaradSocket (${NaaradUtils.serverName}, ${NaaradUtils.serverPort})")
-                return null
-            }
-            return socket
-        }
-
-        private fun finishNaaradProtocol(mySocWriter: PrintWriter) {
-            naaradWriter(mySocWriter, "done")
-        }
-
-        private fun closeNaaradSocket() {
-            activeSocket?.close()
-            activeSocket = null
-        }
-
-        fun naaradGetDataHistoryEngine(
-            keys: IntArray,
-            mySoc: Socket,
-            publish: Boolean = true
-        ): ArrayList<ArrayList<String>>? {
-            val messagesArray = ArrayList<ArrayList<String>>()
-            for (k in keys) messagesArray.add(ArrayList())
-            val mySocWriter = PrintWriter(mySoc.getOutputStream(), true)
-            val mySocReader = BufferedReader(InputStreamReader(mySoc.getInputStream()), 1000)
-            activeSocket = mySoc
-
-            naaradWriter(mySocWriter, message = "NaaradApp_GetDataHistoryEngine")
-
-            var nPackets = 0
-            for (i in keys.indices) {
-                if (allDone || isCancelled) break
-                val nodeid = keys[i]
-                val request = "gethpkt $nodeid"
-                naaradWriter(mySocWriter, request)
-
-                var message = ""
-                while (message.isNotEmpty() || !message.contains("PHINISHED")) {
-                    if (allDone || isCancelled) break
-                    message = NaaradUtils.naaradReader(mySocReader, tag = "gethpkt")
-                    if (message.contains("PHINISHED")) {
-                        break
-                    }
-                    if (!message.contains("PHINISHED") && message.contains("{")) {
-                        messagesArray[i].add(message)
-                        nPackets++
-                    }
-                }
-                
-                if (publish && messagesArray[i].isNotEmpty()) {
-                    publishJSON(messagesArray[i], 0)
-                    
-                    // Find the last packet that actually contains a valid JSON payload
-                    val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
-                    if (lastValidMsg != null) {
-                        val jsonStart = lastValidMsg.indexOf('{')
-                        val jsonEnd = lastValidMsg.lastIndexOf('}')
-                        if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                            mMainActivityCallback?.onDataArrival(lastValidMsg.substring(jsonStart, jsonEnd + 1))
-                        }
-                    }
-                }
-            }
-
-            if (nPackets > 0 && publish) {
-                activity?.runOnUiThread {
-                    updateVicoChart()
-                }
-            }
-
-            try {
-                finishNaaradProtocol(mySocWriter)
-                closeNaaradSocket()
-            } catch (ignored: Exception) {}
-
-            return messagesArray
-        }
-
-        private fun naaradGetCurrentDataEngine(
-            keys: IntArray,
-            mySoc: Socket,
-            publish: Boolean = true
-        ): ArrayList<String> {
-            val messagesList = ArrayList<String>()
-            val mySocWriter = PrintWriter(mySoc.getOutputStream(), true)
-            val mySocReader = BufferedReader(InputStreamReader(mySoc.getInputStream()), 1000)
-            activeSocket = mySoc
-
-            naaradWriter(mySocWriter, message = "NaaradApp_GetCurrentDataEngine")
-
-            for (i in keys.indices) {
-                if (allDone || isCancelled) break
-                val request = "getcpkt " + keys[i].toString()
-                naaradWriter(mySocWriter, request)
-                val message = NaaradUtils.naaradReader(mySocReader, tag = "getcpkt")
-
-                if (message.isNotEmpty()) {
-                    if (message.contains("{") && publish) publishJSON(message)
-                    messagesList.add(message)
-                }
-            }
-
-            if (messagesList.isNotEmpty() && publish) {
-                activity?.runOnUiThread { updateVicoChart() }
-            }
-
-            try {
-                finishNaaradProtocol(mySocWriter)
-                closeNaaradSocket()
-            } catch (ignored: Exception) {}
-
-            return messagesList
-        }
-
-        private fun naaradGetData(keys: IntArray, getHistory: Boolean) {
-            val host = NaaradUtils.serverName
-            val port = NaaradUtils.serverPort
-            val socket = openNaaradSocket(host, port, "naaradGetData") ?: return
-            activeSocket = socket
-
-            try {
-                if (getHistory) {
-                    naaradGetDataHistoryEngine(keys, socket)
-                } else {
-                    val messages = naaradGetCurrentDataEngine(keys, socket)
-                    for (m in messages) {
-                        Log.d("naaradGetDat", m)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.d("NaaradPlotFragment", "Error: " + e.message)
-            } finally {
-                closeNaaradSocket()
-            }
-        }
-
-        private fun parseTimestampFromMessage(message: String): Long {
-            return try {
-                val jsonStart = message.indexOf('{')
-                val jsonEnd = message.lastIndexOf('}')
-                if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                    val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
-                    var timestamp = json.optDouble("time", System.currentTimeMillis().toDouble())
-                    if (timestamp > 0 && timestamp < 10_000_000_000.0) {
-                        timestamp *= 1000.0
-                    }
-                    timestamp.toLong()
-                } else {
-                    System.currentTimeMillis()
-                }
-            } catch (e: Exception) {
-                System.currentTimeMillis()
-            }
-        }
-
-        private fun syncData(keys: IntArray) {
-            if (keys.isEmpty() || allDone || isCancelled) return
-            val host = NaaradUtils.serverName
-            val port = NaaradUtils.serverPort
-
-            try {
-                val socket = openNaaradSocket(host, port, "syncData") ?: return
-                activeSocket = socket
-                val messages = naaradGetCurrentDataEngine(keys, socket, publish = false)
-                val firstMsg = messages.getOrNull(0) ?: ""
-
-                if (firstMsg.contains("{")) {
-                    val latestTimeMs = parseTimestampFromMessage(firstMsg)
-                    val firstNode = keys[0]
-                    val map = NaaradUtils.nodeID2NdxMap
-                    val seriesIndex = map[firstNode] ?: 0
-
-                    val list = synchronized(nodeSeriesData[seriesIndex]) { nodeSeriesData[seriesIndex].toList() }
-                    val lastPlotTimeMs = if (list.isNotEmpty()) (list.last().x + baseTimestampState.value).toLong() else 0L
-
-                    val timeDiffMs = latestTimeMs - lastPlotTimeMs
-                    var gotHistory = false
-
-                    if (lastPlotTimeMs > 0 && timeDiffMs > NaaradUtils.livePlotReSyncTimescale * 1000L) {
-			Log.d("syncData", "Gap of ${"%.2f".format(timeDiffMs / 60000F)}m > "
-			      +"${"%.2f".format(NaaradUtils.livePlotReSyncTimescale * 1000L / 60000F)}m "
-			      +"for node $firstNode. Fetching history...")
-
-                        closeNaaradSocket()
-                        val histSocket = openNaaradSocket(host, port, "syncData") ?: return
-                        activeSocket = histSocket
-                        val hmessages = naaradGetDataHistoryEngine(keys, histSocket, publish = false)
-                        if (hmessages != null) {
-                            gotHistory = true
-                            for (nodeid in keys) {
-                                val sIndex = map[nodeid] ?: 0
-                                val nodeHistMessages = hmessages.getOrNull(sIndex) ?: ArrayList()
-                                val nodeList = synchronized(nodeSeriesData[sIndex]) { nodeSeriesData[sIndex].toList() }
-        
-                                if (nodeHistMessages.isNotEmpty()) {
-                                    if (nodeList.isNotEmpty()) {
-                                        val lastT = (nodeList.last().x + baseTimestampState.value).toLong()
-                                        val n = nodeHistMessages.indexOfFirst { msg ->
-                                            parseTimestampFromMessage(msg) > lastT
-                                        }
-                                        if (n != -1) {
-                                            publishJSON(nodeHistMessages, n)
-                                        }
-                                    } else {
-                                        for (msg in nodeHistMessages) {
-                                            publishJSON(msg, force = true)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        activity?.runOnUiThread {
-                            updateVicoChart()
-                        }
-                    }
-
-                    for (m in messages) {
-                        if (allDone || isCancelled) break
-                        if (m.contains("{")) {
-                            publishJSON(m, force = gotHistory)
-                        }
-                    }
-                    activity?.runOnUiThread { updateVicoChart() }
-                }
-            } catch (e: Exception) {
-                Log.d("NaaradPlotFragment", "Error in syncData: ${e.message}")
-            } finally {
-                try {
-                    activeSocket?.getOutputStream()?.let { outStream ->
-                        val writer = PrintWriter(outStream, true)
-                        finishNaaradProtocol(writer)
-                    }
-                } catch (ignored: Exception) {}
-                closeNaaradSocket()
-            }
-        }
-
-        fun doInBackground(): String? {
-            allDone = false
-            nConnected = true
-            sleeper.reset()
-            val keys = getKeysAsArray(nodeID2NdxMap)
-
-            naaradGetData(keys, getHistory = true)
-
-            while (!allDone) {
-                val pingTO: Long = ((NaaradUtils.livePingTimeout) * 1000).roundToLong()
-                sleeper.sleep(pingTO)
-                sleeper.reset()
-                if (allDone) break
-                syncData(keys)
-            }
-            return "AllOK"
-        }
-    }
 }
