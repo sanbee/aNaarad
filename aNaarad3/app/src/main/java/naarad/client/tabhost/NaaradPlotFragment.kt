@@ -366,7 +366,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     }
     
     fun abortSleeperForTimeoutChange() {
-        viewModel.onScreenWake()
+        viewModel.abortSleeper()
     }
 
     fun stopDataSource() {
@@ -394,7 +394,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
             val action = intent?.action
             if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
                 Log.d("NaaradPlotFragment", "Device woke up ($action) - resetting sleeper")
-                viewModel.onScreenWake()
+                viewModel.abortSleeper()
             }
         }
     }

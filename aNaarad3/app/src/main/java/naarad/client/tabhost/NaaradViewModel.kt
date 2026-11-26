@@ -23,7 +23,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -39,17 +38,22 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
     var publishJSONHistoryCallback: ((ArrayList<String>, Int) -> Unit)? = null
     var updateChartCallback: (() -> Unit)? = null
 
+    val sleeper = iSleep()
     private var allDone = false
     private var sensorJob: Job? = null
     private var activeSocket: Socket? = null
-    private var forceWakeup = false
+
+    fun abortSleeper() {
+        sleeper.abort()
+    }
 
     fun onScreenWake() {
-        forceWakeup = true
+        sleeper.abort()
     }
 
     fun finish() {
         allDone = true
+        sleeper.abort()
         sensorJob?.cancel()
         closeNaaradSocket()
     }
@@ -300,17 +304,12 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
         naaradGetData(keys, getHistory = true)
         updateChartCallback?.invoke()
 
+        sleeper.reset()
+
         while (!allDone && sensorJob?.isActive == true) {
             val pingTO: Long = ((NaaradUtils.livePingTimeout) * 1000).roundToLong()
-
-            // Sleep mechanism using delay, interrupted by forceWakeup
-            var waited = 0L
-            val step = 100L
-            while (waited < pingTO && !forceWakeup && !allDone && sensorJob?.isActive == true) {
-                delay(step)
-                waited += step
-            }
-            forceWakeup = false
+            sleeper.sleep(pingTO)
+            sleeper.reset()
 
             if (allDone || sensorJob?.isActive == false) break
             syncData(keys)
