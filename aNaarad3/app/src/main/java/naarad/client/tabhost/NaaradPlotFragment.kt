@@ -314,7 +314,8 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 
                     CartesianChartHost(
                         chart = chart,
-                        modelProducer = modelProducer,
+			animationSpec = null,
+			modelProducer = modelProducer,
                         modifier = Modifier.fillMaxSize().weight(1f),
                         scrollState = rememberVicoScrollState(scrollEnabled = true),
                         zoomState = rememberVicoZoomState(zoomEnabled = true, initialZoom = remember { Zoom.Content })

@@ -38,7 +38,7 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
     var publishJSONHistoryCallback: ((ArrayList<String>, Int) -> Unit)? = null
     var updateChartCallback: (() -> Unit)? = null
 
-    val sleeper = iSleep()
+    val sleeper = iSleepCO_ThreadSafe()
     private var allDone = false
     private var sensorJob: Job? = null
     private var activeSocket: Socket? = null
