@@ -32,6 +32,21 @@ import java.net.Socket
 import kotlin.math.roundToLong
 
 class NaaradViewModel(application: Application) : AndroidViewModel(application) {
+    companion object {
+        var activeInstance: NaaradViewModel? = null
+    }
+
+    init {
+        activeInstance = this
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        if (activeInstance == this) {
+            activeInstance = null
+        }
+    }
+
     var onDataArrivalCallback: ((String) -> Unit)? = null
     var getLastPlotTimeMs: ((Int) -> Long)? = null
     var publishJSONCallback: ((String, Boolean) -> Unit)? = null
@@ -48,6 +63,7 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onScreenWake() {
+        sleeper.reset()
         sleeper.abort()
     }
 

@@ -25,7 +25,6 @@ import android.os.Handler
 import android.os.Looper
 import android.text.Spannable
 import android.text.SpannableString
-import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
@@ -39,6 +38,10 @@ import com.google.android.material.tabs.TabLayoutMediator
 import com.sanbee.anaarad.R
 
 class MainActivity : FragmentActivity(), NaaradPlotFragment.nPlotDataArrivalListener {
+    companion object {
+        var activeInstance: MainActivity? = null
+    }
+
     var pageAdapter: NaaradPagerAdapter? = null
     private var mViewPager: ViewPager2? = null
     private var mTabLayout: TabLayout? = null
@@ -46,16 +49,13 @@ class MainActivity : FragmentActivity(), NaaradPlotFragment.nPlotDataArrivalList
     private var gUIHandler: Handler? = null
     private var gRunnableBlinker: mRunnable? = null
 
-    private fun formatTabTitle(icon: String, title: String, textColor: Int? = null): CharSequence {
+    private fun formatTabTitle(icon: String, title: String): CharSequence {
         val fullText = "$icon\n$title"
         val spannable = SpannableString(fullText)
         val titleStart = icon.length + 1
         val titleEnd = fullText.length
         spannable.setSpan(RelativeSizeSpan(0.75f), titleStart, titleEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         spannable.setSpan(StyleSpan(Typeface.BOLD), titleStart, titleEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (textColor != null) {
-            spannable.setSpan(ForegroundColorSpan(textColor), 0, fullText.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
         return spannable
     }
 
@@ -71,11 +71,23 @@ class MainActivity : FragmentActivity(), NaaradPlotFragment.nPlotDataArrivalList
         override fun run() {
             val tab = mTabLayout?.getTabAt(1) ?: return
             val label = theText ?: "Sensors"
-            val customTv = tab.customView as? TextView
-            if (customTv != null) {
-                customTv.text = if (theColor == Color.GREEN) formatTabTitle("📈", label, Color.GREEN) else formatTabTitle("📈", label, null)
+            val customTv = tab.customView as? TextView ?: return
+
+            val prefs = getSharedPreferences("nSettings", MODE_PRIVATE)
+            val themeMode = prefs.getInt("themeMode", 0)
+            val isNightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val isDark = when (themeMode) {
+                1 -> false
+                2 -> true
+                else -> isNightMode
+            }
+            val normalTextColor = if (isDark) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A")
+
+            customTv.text = formatTabTitle("📈", label)
+            if (theColor == Color.GREEN) {
+                customTv.setTextColor(Color.GREEN)
             } else {
-                tab.text = if (theColor == Color.GREEN) formatTabTitle("📈", label, Color.GREEN) else formatTabTitle("📈", label, null)
+                customTv.setTextColor(normalTextColor)
             }
         }
     }
@@ -125,7 +137,23 @@ class MainActivity : FragmentActivity(), NaaradPlotFragment.nPlotDataArrivalList
         val tabCount = mTabLayout?.tabCount ?: 0
         for (i in 0 until tabCount) {
             val tab = mTabLayout?.getTabAt(i)
-            (tab?.customView as? TextView)?.setTextColor(textColor)
+            val tv = tab?.customView as? TextView
+            if (tv != null) {
+                val label = when (i) {
+                    0 -> "Controls"
+                    1 -> "Sensors"
+                    2 -> "Settings"
+                    else -> ""
+                }
+                val icon = when (i) {
+                    0 -> "🎛️"
+                    1 -> "📈"
+                    2 -> "⚙️"
+                    else -> ""
+                }
+                tv.text = formatTabTitle(icon, label)
+                tv.setTextColor(textColor)
+            }
         }
 
         window?.statusBarColor = bgColor
@@ -146,6 +174,7 @@ class MainActivity : FragmentActivity(), NaaradPlotFragment.nPlotDataArrivalList
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        activeInstance = this
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 

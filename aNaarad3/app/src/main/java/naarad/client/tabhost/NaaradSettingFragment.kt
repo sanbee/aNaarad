@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -46,20 +47,26 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import naarad.client.tabhost.data.SettingsRepository
 import naarad.client.tabhost.theme.NaaradTheme
+import naarad.client.tabhost.ui.SettingsUiState
+import naarad.client.tabhost.ui.SettingsViewModel
 
 class NaaradSettingFragment : NaaradAbstractFragment() {
     var myApp: NaaradApp? = null
@@ -72,13 +79,11 @@ class NaaradSettingFragment : NaaradAbstractFragment() {
                 myApp?.setWifiState(true)
                 toast("Turning wifi on...", Gravity.BOTTOM)
             }
-            setPreference("wifiControl", 1)
         } else {
             if (isWifiConnected && wifiTurnedOnByMe) {
                 myApp?.setWifiState(false)
             }
             toast("Turning wifi off...", Gravity.BOTTOM)
-            setPreference("wifiControl", 0)
         }
     }
 
@@ -88,56 +93,13 @@ class NaaradSettingFragment : NaaradAbstractFragment() {
                 if (myApp?.myWakeLock?.isHeld == false) myApp?.myWakeLock?.acquire()
                 if (myApp?.myWifiLock?.isHeld == false) myApp?.myWifiLock?.acquire()
                 toast("Wake and Wifi locks set.", Gravity.BOTTOM)
-                setPreference("wakeControl", 1)
             } else {
                 if (myApp?.myWakeLock?.isHeld == true) myApp?.myWakeLock?.release()
                 if (myApp?.myWifiLock?.isHeld == true) myApp?.myWifiLock?.release()
-                setPreference("wakeControl", 0)
             }
         } else {
-            setPreference("wakeControl", 0)
             toast("Wifi not connected.\nWake and Wifi locks not set.", Gravity.BOTTOM)
         }
-    }
-
-    private fun saveSettings(
-        name: String,
-        portStr: String,
-        pingTO: String,
-        plotRange: String,
-        reSyncScale: String,
-        wifiOn: Boolean,
-        wakeOn: Boolean
-    ) {
-        val trimmedName = name.trim()
-        if (trimmedName.isNotEmpty()) {
-            NaaradUtils.serverName = trimmedName
-        }
-
-        val port = portStr.trim().toIntOrNull() ?: NaaradUtils.serverPort
-        if (port > 0) {
-            NaaradUtils.serverPort = port
-        }
-
-        val secPing = NaaradUtils.parseHmsToSeconds(pingTO)
-        if (secPing > 0.0) {
-            NaaradUtils.currentPingTimeoutStr = pingTO
-        }
-
-        val secRange = NaaradUtils.parseHmsToSeconds(plotRange)
-        if (secRange > 0.0) {
-            NaaradUtils.currentPlotTimerangeStr = plotRange
-        }
-
-        val secScale = NaaradUtils.parseHmsToSeconds(reSyncScale)
-        if (secScale > 0.0) {
-            NaaradUtils.currentPlotReSyncTimescaleStr = reSyncScale
-        }
-
-        handleWifiControl(wifiOn)
-        handleWakeLock(wakeOn)
-
-        toast("Settings saved: ${NaaradUtils.serverName}:${NaaradUtils.serverPort}", Gravity.BOTTOM)
     }
 
     override fun onPause() {
@@ -166,14 +128,24 @@ class NaaradSettingFragment : NaaradAbstractFragment() {
         myApp = requireActivity().application as? NaaradApp
         myApp?.makeLocks()
 
+        val settingsRepo = SettingsRepository(requireContext().applicationContext)
+        val settingsViewModel = ViewModelProvider(
+            this,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return SettingsViewModel(settingsRepo) as T
+                }
+            }
+        )[SettingsViewModel::class.java]
+
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                var themeModeState by remember { mutableIntStateOf(getPreference("themeMode", 0)) }
-                var dynamicColorState by remember { mutableStateOf(getPreference("dynamicColorEnabled", true)) }
+                val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
                 val systemDark = isSystemInDarkTheme()
-                val isDark = when (themeModeState) {
+                val isDark = when (uiState.themeMode) {
                     1 -> false
                     2 -> true
                     else -> systemDark
@@ -181,28 +153,24 @@ class NaaradSettingFragment : NaaradAbstractFragment() {
 
                 NaaradTheme(
                     darkTheme = isDark,
-                    dynamicColor = dynamicColorState
+                    dynamicColor = uiState.dynamicColor
                 ) {
                     SettingsScreen(
-                        initialServerName = NaaradUtils.serverName,
-                        initialServerPort = NaaradUtils.serverPort.toString(),
-                        initialPingTimeout = NaaradUtils.currentPingTimeoutStr,
-                        initialPlotTimerange = NaaradUtils.currentPlotTimerangeStr,
-                        initialReSyncTimescale = NaaradUtils.currentPlotReSyncTimescaleStr,
-                        initialWifiControl = getPreference("wifiControl", 0) == 1,
-                        initialWakeControl = getPreference("wakeControl", 0) == 1,
-                        initialThemeMode = themeModeState,
-                        initialDynamicColor = dynamicColorState,
-                        onThemeModeChanged = { mode ->
-                            themeModeState = mode
-                            setPreference("themeMode", mode)
-                        },
-                        onDynamicColorChanged = { enabled ->
-                            dynamicColorState = enabled
-                            setPreference("dynamicColorEnabled", enabled)
-                        },
+                        uiState = uiState,
+                        onThemeModeChanged = { mode -> settingsViewModel.updateThemeMode(mode) },
+                        onDynamicColorChanged = { enabled -> settingsViewModel.updateDynamicColor(enabled) },
+                        onServerNameChanged = { name -> settingsViewModel.updateServerName(name) },
+                        onServerPortChanged = { portStr -> settingsViewModel.updateServerPort(portStr) },
+                        onPingTimeoutChanged = { value -> settingsViewModel.updatePingTimeout(value) },
+                        onPlotTimerangeChanged = { value -> settingsViewModel.updatePlotTimerange(value) },
+                        onReSyncTimescaleChanged = { value -> settingsViewModel.updateReSyncTimescale(value) },
+                        onWifiControlChanged = { enabled -> settingsViewModel.updateWifiControl(enabled) },
+                        onWakeControlChanged = { enabled -> settingsViewModel.updateWakeControl(enabled) },
                         onSaveSettings = { name, portStr, pingTO, plotRange, reSyncScale, wifiOn, wakeOn ->
-                            saveSettings(name, portStr, pingTO, plotRange, reSyncScale, wifiOn, wakeOn)
+                            settingsViewModel.saveSettings(name, portStr, pingTO, plotRange, reSyncScale, wifiOn, wakeOn)
+                            handleWifiControl(wifiOn)
+                            handleWakeLock(wakeOn)
+                            toast("Settings saved: $name:$portStr", Gravity.BOTTOM)
                         }
                     )
                 }
@@ -223,29 +191,27 @@ class NaaradSettingFragment : NaaradAbstractFragment() {
 
 @Composable
 fun SettingsScreen(
-    initialServerName: String,
-    initialServerPort: String,
-    initialPingTimeout: String,
-    initialPlotTimerange: String,
-    initialReSyncTimescale: String,
-    initialWifiControl: Boolean,
-    initialWakeControl: Boolean,
-    initialThemeMode: Int = 0,
-    initialDynamicColor: Boolean = true,
+    uiState: SettingsUiState,
     onThemeModeChanged: (Int) -> Unit = {},
     onDynamicColorChanged: (Boolean) -> Unit = {},
+    onServerNameChanged: (String) -> Unit = {},
+    onServerPortChanged: (String) -> Unit = {},
+    onPingTimeoutChanged: (String) -> Unit = {},
+    onPlotTimerangeChanged: (String) -> Unit = {},
+    onReSyncTimescaleChanged: (String) -> Unit = {},
+    onWifiControlChanged: (Boolean) -> Unit = {},
+    onWakeControlChanged: (Boolean) -> Unit = {},
     onSaveSettings: (String, String, String, String, String, Boolean, Boolean) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
-    var serverName by remember { mutableStateOf(initialServerName) }
-    var serverPort by remember { mutableStateOf(initialServerPort) }
-    var pingTimeout by remember { mutableStateOf(initialPingTimeout) }
-    var plotTimerange by remember { mutableStateOf(initialPlotTimerange) }
-    var reSyncTimescale by remember { mutableStateOf(initialReSyncTimescale) }
-    var wifiControl by remember { mutableStateOf(initialWifiControl) }
-    var wakeControl by remember { mutableStateOf(initialWakeControl) }
-    var themeMode by remember { mutableIntStateOf(initialThemeMode) }
-    var dynamicColor by remember { mutableStateOf(initialDynamicColor) }
+    var serverName by remember(uiState.serverName) { mutableStateOf(uiState.serverName) }
+    var serverPort by remember(uiState.serverPort) { mutableStateOf(uiState.serverPort) }
+    var pingTimeout by remember(uiState.pingTimeout) { mutableStateOf(uiState.pingTimeout) }
+    var plotTimerange by remember(uiState.plotTimerange) { mutableStateOf(uiState.plotTimerange) }
+    var reSyncTimescale by remember(uiState.reSyncTimescale) { mutableStateOf(uiState.reSyncTimescale) }
+    var wifiControl by remember(uiState.wifiControl) { mutableStateOf(uiState.wifiControl) }
+    var wakeControl by remember(uiState.wakeControl) { mutableStateOf(uiState.wakeControl) }
 
+    val keyboardController = LocalSoftwareKeyboardController.current
     val isAndroid12Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     Surface(
@@ -277,13 +243,16 @@ fun SettingsScreen(
                         pingTimeout = newValue
                         val sec = NaaradUtils.parseHmsToSeconds(newValue)
                         if (sec > 0.0) {
-                            NaaradUtils.currentPingTimeoutStr = newValue
+                            onPingTimeoutChanged(newValue)
                         }
                     },
                     label = { Text("Ping Timeout") },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        keyboardController?.hide()
+                    })
                 )
 
                 OutlinedTextField(
@@ -292,13 +261,16 @@ fun SettingsScreen(
                         plotTimerange = newValue
                         val sec = NaaradUtils.parseHmsToSeconds(newValue)
                         if (sec > 0.0) {
-                            NaaradUtils.currentPlotTimerangeStr = newValue
+                            onPlotTimerangeChanged(newValue)
                         }
                     },
                     label = { Text("Plot Range") },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        keyboardController?.hide()
+                    })
                 )
 
                 OutlinedTextField(
@@ -307,13 +279,16 @@ fun SettingsScreen(
                         reSyncTimescale = newValue
                         val sec = NaaradUtils.parseHmsToSeconds(newValue)
                         if (sec > 0.0) {
-                            NaaradUtils.currentPlotReSyncTimescaleStr = newValue
+                            onReSyncTimescaleChanged(newValue)
                         }
                     },
                     label = { Text("ReSync Scale") },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        keyboardController?.hide()
+                    })
                 )
             }
 
@@ -346,11 +321,8 @@ fun SettingsScreen(
                         val options = listOf("System", "Light", "Dark")
                         options.forEachIndexed { index, label ->
                             FilterChip(
-                                selected = themeMode == index,
-                                onClick = {
-                                    themeMode = index
-                                    onThemeModeChanged(index)
-                                },
+                                selected = uiState.themeMode == index,
+                                onClick = { onThemeModeChanged(index) },
                                 label = { Text(label) }
                             )
                         }
@@ -375,11 +347,8 @@ fun SettingsScreen(
                             )
                         }
                         Switch(
-                            checked = dynamicColor && isAndroid12Plus,
-                            onCheckedChange = { enabled ->
-                                dynamicColor = enabled
-                                onDynamicColorChanged(enabled)
-                            },
+                            checked = uiState.dynamicColor && isAndroid12Plus,
+                            onCheckedChange = { enabled -> onDynamicColorChanged(enabled) },
                             enabled = isAndroid12Plus
                         )
                     }
@@ -394,14 +363,25 @@ fun SettingsScreen(
             ) {
                 OutlinedTextField(
                     value = serverName,
-                    onValueChange = { serverName = it },
+                    onValueChange = { newValue ->
+                        serverName = newValue
+                        if (newValue.trim().isNotEmpty()) {
+                            onServerNameChanged(newValue)
+                        }
+                    },
                     label = { Text("Server IP") },
                     modifier = Modifier.weight(1f),
                     singleLine = true
                 )
                 OutlinedTextField(
                     value = serverPort,
-                    onValueChange = { serverPort = it },
+                    onValueChange = { newValue ->
+                        serverPort = newValue
+                        val port = newValue.trim().toIntOrNull()
+                        if (port != null && port > 0) {
+                            onServerPortChanged(newValue)
+                        }
+                    },
                     label = { Text("Port") },
                     modifier = Modifier.weight(0.6f),
                     singleLine = true,
@@ -431,7 +411,10 @@ fun SettingsScreen(
             ) {
                 Checkbox(
                     checked = wifiControl,
-                    onCheckedChange = { wifiControl = it }
+                    onCheckedChange = {
+                        wifiControl = it
+                        onWifiControlChanged(it)
+                    }
                 )
                 Text(
                     text = "Turn wifi on/off?",
@@ -446,7 +429,10 @@ fun SettingsScreen(
             ) {
                 Checkbox(
                     checked = wakeControl,
-                    onCheckedChange = { wakeControl = it }
+                    onCheckedChange = {
+                        wakeControl = it
+                        onWakeControlChanged(it)
+                    }
                 )
                 Text(
                     text = "Keep CPU + WiFi on in the background?",
@@ -463,13 +449,15 @@ fun SettingsScreen(
 fun SettingsScreenLightPreview() {
     NaaradTheme(darkTheme = false, dynamicColor = false) {
         SettingsScreen(
-            initialServerName = "192.168.0.126",
-            initialServerPort = "1234",
-            initialPingTimeout = "1m",
-            initialPlotTimerange = "2d",
-            initialReSyncTimescale = "30m",
-            initialWifiControl = true,
-            initialWakeControl = false
+            uiState = SettingsUiState(
+                serverName = "192.168.0.126",
+                serverPort = "1234",
+                pingTimeout = "1m",
+                plotTimerange = "2d",
+                reSyncTimescale = "30m",
+                wifiControl = true,
+                wakeControl = false
+            )
         )
     }
 }
@@ -479,13 +467,15 @@ fun SettingsScreenLightPreview() {
 fun SettingsScreenDarkPreview() {
     NaaradTheme(darkTheme = true, dynamicColor = false) {
         SettingsScreen(
-            initialServerName = "192.168.0.126",
-            initialServerPort = "1234",
-            initialPingTimeout = "1m",
-            initialPlotTimerange = "2d",
-            initialReSyncTimescale = "30m",
-            initialWifiControl = true,
-            initialWakeControl = false
+            uiState = SettingsUiState(
+                serverName = "192.168.0.126",
+                serverPort = "1234",
+                pingTimeout = "1m",
+                plotTimerange = "2d",
+                reSyncTimescale = "30m",
+                wifiControl = true,
+                wakeControl = false
+            )
         )
     }
 }

@@ -85,6 +85,7 @@ object NaaradUtils {
             val newVal = parseHmsToSeconds(value)
             livePingTimeout = newVal
             if (oldVal != newVal) {
+                NaaradViewModel.activeInstance?.abortSleeper()
                 NaaradPlotFragment.activeInstance?.abortSleeperForTimeoutChange()
             }
         }
@@ -94,6 +95,7 @@ object NaaradUtils {
             val oldVal = livePingTimeout
             livePingTimeout = value
             if (oldVal != value) {
+                NaaradViewModel.activeInstance?.abortSleeper()
                 NaaradPlotFragment.activeInstance?.abortSleeperForTimeoutChange()
             }
         }
