@@ -220,3 +220,52 @@ Here is how the four ViewModels in the migration plan map to the files in the co
       Step 5, MainViewModel will be created to manage selected tab
       index, Sensors tab blinker state, and pager swipe enable/disable
       state.
+
+********************************************************************************************
+********************************************************************************************
+********************************************************************************************
+
+Step 3 of the Migration plan executed:
+-------------------------------------
+
+Step 3 of the migration plan has been executed and verified.
+
+Completed Work in Step 3
+
+1. Refactored ControlViewModel (ControlViewModel.kt):
+
+   Injected SettingsRepository and NaaradSocketRepository.
+
+   Exposed ControlUiState StateFlow managing lamp states, draggable
+   lightbulb offsets, speech bubble offsets, and live telemetry sensor
+   readings.
+
+   Listens to socketRepository.latestTelemetryFlow to parse incoming
+   JSON telemetry and reactively update ControlUiState.
+
+   Added state update methods: toggleLamp, toggleBubbleUnit,
+   updateBulbPosition, and updateBubblePosition with preference
+   persistence via SettingsRepository.
+
+2. Updated NaaradViewModelFactory (NaaradApp.kt):
+
+   Updated NaaradApp's factory to instantiate
+   ControlViewModel(settingsRepository, socketRepository).
+
+3. Modernized ControlScreen & NaaradControlFragment (NaaradControlFragment.kt):
+
+   Refactored ControlScreen to be a pure stateless/reactive composable
+   consuming ControlUiState via collectAsStateWithLifecycle().
+
+4. Verification:
+
+   Built cleanly (:app:assembleDebug).
+
+   Deployed and verified on emulator-5554 with floorplan rendering,
+   live telemetry bubble updates, lamp toggling, and draggable
+   bulb/bubble positioning.
+
+
+Please test and review the app on your device/emulator. Whenever
+you're ready, let me know if I should proceed with Step 4:
+PlotViewModel & SensorsScreen Modernization.

@@ -66,6 +66,8 @@ import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
 
+import android.view.Gravity
+
 class NaaradPlotFragment : NaaradAbstractFragment() {
     private var apiLevel = 0
     var myApp: NaaradApp? = null
@@ -143,16 +145,34 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         viewModel.onDataArrivalCallback = { json ->
             publishJSON(json, force = false)
         }
-        viewModel.getLastPlotTimeMs = { nodeId ->
-            val map = NaaradUtils.nodeID2NdxMap
-            val seriesIndex = map[nodeId]
-            if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
-                val list = synchronized(nodeSeriesData[seriesIndex]) { nodeSeriesData[seriesIndex].toList() }
-                if (list.isNotEmpty()) (list.last().x + baseTimestampState.value).toLong() else 0L
-            } else {
-                0L
-            }
-        }
+        // viewModel.getLastPlotTimeMs = { nodeId ->
+        //     val map = NaaradUtils.nodeID2NdxMap
+        //     val seriesIndex = map[nodeId]
+        //     if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
+        //         val list = synchronized(nodeSeriesData[seriesIndex]) { nodeSeriesData[seriesIndex].toList() }
+        //         if (list.isNotEmpty()) (list.last().x + baseTimestampState.value).toLong() else 0L
+        //     } else {
+        //         0L
+        //     }
+        // }
+
+	// Memory and runtime optimized O(1) version.
+	viewModel.getLastPlotTimeMs = { nodeId ->
+	    val seriesIndex = NaaradUtils.nodeID2NdxMap[nodeId]
+	    if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
+		val series = nodeSeriesData[seriesIndex]
+		synchronized(series) {
+		    series.lastOrNull()?.let { lastPoint ->
+			(lastPoint.x + baseTimestampState.value).toLong()
+		    } ?: 0L
+		}
+	    } else {
+		0L
+	    }
+	}
+
+
+
         viewModel.publishJSONCallback = { message, force ->
             activity?.runOnUiThread {
                 publishJSON(message, force = force)
@@ -325,36 +345,187 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         }
     }
 
+    //
+    // ORIGINAL CODE -- NON-OPTIMIZED
+    //
+    // private fun updateVicoChart() {
+    //     val series0 = synchronized(nodeSeriesData[0]) { nodeSeriesData[0].toList() }
+    //     val series1 = synchronized(nodeSeriesData[1]) { nodeSeriesData[1].toList() }
+
+    //     if (series0.isEmpty() && series1.isEmpty()) return
+
+    //     val unit = plotUnitState.value
+    //     val convertY: (Double) -> Double = { y ->
+    //         if (unit == "F") y * 9.0 / 5.0 + 32.0 else y
+    //     }
+
+    //     lifecycleScope.launch(Dispatchers.Default) {
+    //         modelProducer.runTransaction {
+    //             lineSeries {
+    //                 if (series0.isNotEmpty()) {
+    //                     series(
+    //                         x = series0.map { it.x },
+    //                         y = series0.map { convertY(it.y) }
+    //                     )
+    //                 }
+    //                 if (series1.isNotEmpty()) {
+    //                     series(
+    //                         x = series1.map { it.x },
+    //                         y = series1.map { convertY(it.y) }
+    //                     )
+    //                 }
+    //             }
+    //         }
+    //     }
+    // }
+
+
+    // // //
+    // // // Optimized method so it allocates half as many temporary lists
+    // // // during chart updates:
+    // // //
+    // // // It may be possible to eliminate the temp copies (series0 and
+    // // // series1) after full migration.  At that time, this should also
+    // // // be generalized to loop over the number of arrays in
+    // // // nodeSeriesData (instead of hard-coded for 2 arrays, as now).
+    // // //
+    // // private fun updateVicoChart() {
+    // // 	val unit = plotUnitState.value
+    // // 	val isFahrenheit = (unit == "F")
+
+    // // 	lifecycleScope.launch(Dispatchers.Default) {
+    // //         // 1. Take thread-safe snapshots on the background worker thread
+    // //         val series0 = synchronized(nodeSeriesData[0]) { nodeSeriesData[0].toList() }
+    // //         val series1 = synchronized(nodeSeriesData[1]) { nodeSeriesData[1].toList() }
+
+    // //         if (series0.isEmpty() && series1.isEmpty()) return@launch
+
+    // //         // 2. Extract X and Y arrays in a single pass (avoids double iteration)
+    // //         val (x0, y0) = extractCoordinates(series0, isFahrenheit)
+    // //         val (x1, y1) = extractCoordinates(series1, isFahrenheit)
+
+    // //         // 3. Hand pre-built coordinate lists to Vico
+    // //         modelProducer.runTransaction {
+    // // 		lineSeries {
+    // //                 if (x0.isNotEmpty()) series(x = x0, y = y0)
+    // //                 if (x1.isNotEmpty()) series(x = x1, y = y1)
+    // // 		}
+    // //         }
+    // // 	}
+    // // }
+
+    // // private fun extractCoordinates(
+    // // 	points: List<TelemetryDataPoint>,
+    // // 	isFahrenheit: Boolean
+    // // ): Pair<List<Double>, List<Double>> {
+    // // 	if (points.isEmpty()) return emptyList<Double>() to emptyList()
+    // // 	val xs = ArrayList<Double>(points.size)
+    // // 	val ys = ArrayList<Double>(points.size)
+    // // 	for (p in points) {
+    // //         xs.add(p.x)
+    // //         ys.add(if (isFahrenheit) p.y * 9.0 / 5.0 + 32.0 else p.y)
+    // // 	}
+    // // 	return xs to ys
+    // // }
+
+
+    //
+    // Eliminates Intermediate .toList() Copies Completely. Because
+    // extractSeriesCoordinates reads p.x and p.y directly inside
+    // synchronized(rawSeries), it never creates a temporary
+    // List<TelemetryDataPoint> snapshot at all -- goes straight from
+    // nodeSeriesData[i] to the xs and ys lists that Vico requires.
+    //
+    // One Series in Memory at a Time.
+    //
+    //   Processing index 0 first and index 1 second means you never
+    //   allocate snapshots for every sensor node simultaneously.
+    //
+    // Scales Cleanly to More Nodes.
+    //
+    //   Using a for (i in nodeSeriesData.indices) loop automatically
+    //   supports adding a 3rd or 4th sensor series later without
+    //   duplicating code or multiplying peak memory usage.
+    //
+    // Atomic Chart Render.
+    //
+    //   Because all series(...) calls still happen inside a single
+    //   lineSeries { ... } block within one runTransaction, Vico
+    //   renders all lines together smoothly in one frame without
+    //   flickering.
+    //
     private fun updateVicoChart() {
-        val series0 = synchronized(nodeSeriesData[0]) { nodeSeriesData[0].toList() }
-        val series1 = synchronized(nodeSeriesData[1]) { nodeSeriesData[1].toList() }
+	val isFahrenheit = (plotUnitState.value == "F")
 
-        if (series0.isEmpty() && series1.isEmpty()) return
-
-        val unit = plotUnitState.value
-        val convertY: (Double) -> Double = { y ->
-            if (unit == "F") y * 9.0 / 5.0 + 32.0 else y
-        }
-
-        lifecycleScope.launch(Dispatchers.Default) {
-            modelProducer.runTransaction {
-                lineSeries {
-                    if (series0.isNotEmpty()) {
-                        series(
-                            x = series0.map { it.x },
-                            y = series0.map { convertY(it.y) }
-                        )
-                    }
-                    if (series1.isNotEmpty()) {
-                        series(
-                            x = series1.map { it.x },
-                            y = series1.map { convertY(it.y) }
-                        )
-                    }
-                }
+	lifecycleScope.launch(Dispatchers.Default) {
+            // Quick thread-safe check to avoid launching an empty transaction
+            val hasData = nodeSeriesData.any { series ->
+		synchronized(series) { series.isNotEmpty() }
             }
-        }
+            if (!hasData) return@launch
+
+            modelProducer.runTransaction {
+		lineSeries {
+                    for (i in nodeSeriesData.indices) {
+			// 1. Extract coordinates for ONLY series[i] inside a tight scope.
+			// No full TelemetryDataPoint snapshot list is needed at all.
+			val coords = extractSeriesCoordinates(nodeSeriesData[i], isFahrenheit)
+
+			// 2. Hand series[i] to Vico immediately.
+			// Once this loop iteration finishes, 'coords' is eligible for GC
+			// before series[i + 1] is ever allocated.
+			if (coords != null) {
+                            series(x = coords.first, y = coords.second)
+			}
+                    }
+		}
+            }
+	}
     }
+
+    // private fun extractSeriesCoordinates(
+    // 	rawSeries: MutableList<TelemetryDataPoint>,
+    // 	isFahrenheit: Boolean
+    // ): Pair<List<Double>, List<Double>>? {
+    // 	synchronized(rawSeries) {
+    //         if (rawSeries.isEmpty()) return null
+
+    //         val xs = ArrayList<Double>(rawSeries.size)
+    //         val ys = ArrayList<Double>(rawSeries.size)
+
+    //         for (p in rawSeries) {
+    // 		xs.add(p.x)
+    // 		ys.add(if (isFahrenheit) p.y * 9.0 / 5.0 + 32.0 else p.y)
+    //         }
+    //         return xs to ys
+    // 	}
+    // }
+
+    //
+    // Memory optimized extracSeriesCoordinates()
+    // wrap primitive DoubleArray arrays (which store raw 64-bit IEEE doubles with zero object-wrapper overhead) using .asList():
+    //
+    private fun extractSeriesCoordinates(
+	rawSeries: MutableList<TelemetryDataPoint>,
+	isFahrenheit: Boolean
+    ): Pair<List<Double>, List<Double>>? {
+	synchronized(rawSeries) {
+            val count = rawSeries.size
+            if (count == 0) return null
+
+            // Contiguous primitive arrays (zero ArrayList resizing or node overhead)
+            val xs = DoubleArray(count)
+            val ys = DoubleArray(count)
+
+            for (index in 0 until count) {
+		val p = rawSeries[index]
+		xs[index] = p.x
+		ys[index] = if (isFahrenheit) p.y * 9.0 / 5.0 + 32.0 else p.y
+            }
+            return xs.asList() to ys.asList()
+	}
+    }
+
 
     private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>) {
         if (seriesList.isEmpty()) return
@@ -370,10 +541,6 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         }
     }
     
-    fun abortSleeperForTimeoutChange() {
-        viewModel.abortSleeper()
-    }
-
     fun stopDataSource() {
         viewModel.finish()
     }
@@ -402,7 +569,9 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
                 //|| action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED
 	    )
 	    {
-                Log.d("NaaradPlotFragment", "Device woke up or time changed ($action) - unblocking sleeper")
+		val msg="Device woke up or time changed ($action) - unblocking sleeper"
+                Log.d("NaaradPlotFragment", msg)
+                NaaradUtils.toast(msg, Gravity.BOTTOM)
                 viewModel.onScreenWake()
             }
         }

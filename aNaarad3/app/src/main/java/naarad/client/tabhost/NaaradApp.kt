@@ -92,6 +92,9 @@ class NaaradApp : Application() {
                     modelClass.isAssignableFrom(SettingsViewModel::class.java) -> {
                         SettingsViewModel(settingsRepository) as T
                     }
+                    modelClass.isAssignableFrom(ControlViewModel::class.java) -> {
+                        ControlViewModel(settingsRepository, socketRepository) as T
+                    }
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
             }
