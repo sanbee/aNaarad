@@ -1,0 +1,222 @@
+********************************************************************************************
+********************************************************************************************
+********************************************************************************************
+AT EACH STEP OF THE MIGRATION, THE AGENT LOOSES THE DETAILS OF
+syncData() FUNCTION, WHICH IS THEN NEEDED TO BE RE-MIGRATED FROM OLDER CODE!!!
+
+
+Step 1 of the migration plan has been executed and verified.
+------------------------------------------------------------
+
+Completed Work in Step 1
+1. Created SettingsRepository (SettingsRepository.kt):
+
+   Encapsulated SharedPreferences reads and writes into reactive
+   Kotlin StateFlow streams (serverNameFlow, serverPortFlow,
+   pingTimeoutFlow, plotTimerangeFlow, reSyncTimescaleFlow,
+   wifiControlFlow, wakeControlFlow, themeModeFlow, dynamicColorFlow).
+
+2. Created SettingsViewModel (SettingsViewModel.kt):
+
+   Created SettingsViewModel backed by SettingsRepository, combining
+   settings streams into SettingsUiState StateFlow and exposing update
+   functions (updateServerName, updateServerPort, updatePingTimeout,
+   updatePlotTimerange, updateReSyncTimescale, updateThemeMode,
+   updateDynamicColor).
+
+3. Refactored SettingsScreen UI (NaaradSettingFragment.kt):
+
+   Refactored SettingsScreen to be a pure stateless/reactive
+   composable observing SettingsViewModel via
+   collectAsStateWithLifecycle().
+
+4. Verification:
+
+   Built cleanly (:app:assembleDebug).
+
+   Deployed and tested on emulator-5554. Verified preference updating
+   and reactive UI state flow without runtime errors.
+
+-----------------------------------------------------------------------------------------------
+
+Summary of Changes
+1. Immediate Reactivity on Ping Timeout Edit:
+
+   In NaaradSettingFragment.kt, wired onValueChange in
+   OutlinedTextField for Ping Timeout (as well as Plot Range and
+   ReSync Scale) to invoke onPingTimeoutChanged(newValue).
+
+   As you type a valid time string (e.g., 6s),
+   SettingsViewModel.updatePingTimeout() calls
+   SettingsRepository.updatePingTimeout(), which instantly calls
+   NaaradViewModel.activeInstance?.abortSleeper() to interrupt the
+   polling sleep without needing to click the "Set" button.
+
+2. Preference Persistence Across Restarts:
+
+   SettingsRepository.updatePingTimeout() persists the new string
+   value directly into SharedPreferences
+   (prefs.edit().putString("pingTimeout", value).apply()).
+
+   Upon app restart, SettingsRepository loads "6s" from
+   SharedPreferences, initializing NaaradUtils.currentPingTimeoutStr
+   to the saved timeout value.
+
+Summary of Changes
+
+1. Immediate Reactivity on Ping Timeout Edit:
+
+   In NaaradSettingFragment.kt, wired onValueChange in
+   OutlinedTextField for Ping Timeout (as well as Plot Range and
+   ReSync Scale) to invoke onPingTimeoutChanged(newValue).
+
+   As you type a valid time string (e.g., 6s),
+   SettingsViewModel.updatePingTimeout() calls
+   SettingsRepository.updatePingTimeout(), which instantly calls
+   NaaradViewModel.activeInstance?.abortSleeper() to interrupt the
+   polling sleep without needing to click the "Set" button.
+
+2. Preference Persistence Across Restarts:
+
+   SettingsRepository.updatePingTimeout() persists the new string
+   value directly into SharedPreferences
+   (prefs.edit().putString("pingTimeout", value).apply()).
+
+   Upon app restart, SettingsRepository loads "6s" from
+   SharedPreferences, initializing NaaradUtils.currentPingTimeoutStr
+   to the saved timeout value.
+
+********************************************************************************************
+********************************************************************************************
+********************************************************************************************
+
+Step 2 of the Migration plan executed:
+-------------------------------------
+
+Step 2 of the migration plan has been executed and verified.
+
+Completed Work in Step 2
+
+NEEDED syncData() MIRGRAION AGAIN!
+
+1. Updated NaaradApp Scope & Factory (NaaradApp.kt):
+
+   Configured applicationScope = CoroutineScope(SupervisorJob() +
+   Dispatchers.IO).
+
+   Initialized singleton SettingsRepository and NaaradSocketRepository
+   instances.
+
+   Provided NaaradViewModelFactory to inject repositories into
+   ViewModels cleanly.
+
+2. Created NaaradSocketRepository (NaaradSocketRepository.kt):
+
+   Encapsulated low-level socket IO routines (openNaaradSocket,
+   syncData, naaradGetDataHistoryEngine, naaradGetCurrentDataEngine)
+   running on applicationScope.
+
+   Directly collects SettingsRepository.pingTimeoutFlow within
+   applicationScope, invoking sleeper.abort() on iSleepCO_ThreadSafe
+   as soon as ping timeout updates occur.
+
+   Exposes incoming telemetry messages via latestTelemetryFlow
+   (SharedFlow<String>(replay = 1)) and historyDataFlow.
+
+3. Delegated NaaradViewModel to NaaradSocketRepository (NaaradViewModel.kt):
+
+   Delegated engine lifecycle (startEngine, stopEngine, onScreenWake,
+   abortSleeper) to NaaradSocketRepository.
+
+   Listens to socketRepository state flows and dispatches callbacks.
+
+4. Verification:
+
+   Built cleanly (:app:assembleDebug).
+
+   Deployed and tested on emulator-5554. Verified
+   NaaradSocketRepository observing pingTimeoutFlow and interrupting
+   sleeper instantly upon timeout changes.
+
+
+5. The syncData() implementation from /tmp/tt.kt has been migrated
+   into NaaradSocketRepository.kt.
+
+   Summary of Changes
+
+   1. Migrated syncData():
+
+      Integrated syncData() and parseTimestampFromMessage() into
+      NaaradSocketRepository.
+
+      Uses getLastPlotTimeMs lambda to check timestamp gaps against
+      NaaradUtils.livePlotReSyncTimescale.
+
+      On detecting gap resyncs, opens a history socket, fetches
+      missing historical packets, and emits them via historyDataFlow.
+
+      Emits live current packets via latestTelemetryFlow.
+
+   2. ViewModel Delegate Integration:
+
+      NaaradViewModel delegates getLastPlotTimeMs to
+      NaaradSocketRepository.
+
+   3. Verification:
+
+      Built successfully (:app:assembleDebug).
+
+      Deployed and tested on emulator-5554. Verified socket
+      communication, gap resync history fetching, and live telemetry.
+
+
+MAPPING OF NEW FILES TO THE FILE NAMES DESCRIBED IN THE PLAN AFTER
+STEP 2:
+
+Here is how the four ViewModels in the migration plan map to the files in the codebase:
+
+   1. ControlViewModel
+
+      File in Codebase: ControlViewModel.kt
+
+      Role: Drives the Controls (Floorplan) tab.
+
+      Migration Plan: Currently a minimal class storing
+      lastJsonData. In Step 3, it will be expanded to manage
+      ControlUiState (lamp toggle states, draggable lightbulb & speech
+      bubble positions, and incoming sensor values) using StateFlow.
+
+   2. PlotViewModel (Sensors Tab ViewModel)
+
+      File in Codebase: NaaradViewModel.kt
+
+      Role: Drives the Sensors (Plotting) tab.
+
+      Migration Plan: Currently handles callback delegation between
+      NaaradPlotFragment and NaaradSocketRepository. In Step 4, it
+      will be modernized into PlotViewModel (in ui/PlotViewModel.kt)
+      to expose PlotUiState (series0Data, series1Data, plotUnit,
+      baseTimestamp) for the Vico chart composable.
+
+   3. SettingsViewModel
+
+      File in Codebase: SettingsViewModel.kt (Created in Step 1)
+
+      Role: Drives the Settings tab.
+
+      Migration Plan: Implemented in Step 1. It holds SettingsUiState
+      (Server IP, Port, Ping Timeout, Plot Range, ReSync Scale, Theme
+      Mode, Dynamic Colors, WiFi & Wake Lock toggles) backed
+      reactively by SettingsRepository.
+
+   4. MainViewModel
+
+      File in Codebase: (To be created in Step 5): ui/MainViewModel.kt
+
+      Role: Drives top-level Activity and tab bar state.
+
+      Migration Plan: Previously handled imperatively inside
+       MainActivity.kt (isBlinking, mRunnable, TabLayoutMediator). In
+      Step 5, MainViewModel will be created to manage selected tab
+      index, Sensors tab blinker state, and pager swipe enable/disable
+      state.

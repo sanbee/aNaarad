@@ -326,10 +326,10 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     }
 
     private fun updateVicoChart() {
-        if (nodeSeriesData[0].isEmpty() && nodeSeriesData[1].isEmpty()) return
-
         val series0 = synchronized(nodeSeriesData[0]) { nodeSeriesData[0].toList() }
         val series1 = synchronized(nodeSeriesData[1]) { nodeSeriesData[1].toList() }
+
+        if (series0.isEmpty() && series1.isEmpty()) return
 
         val unit = plotUnitState.value
         val convertY: (Double) -> Double = { y ->
@@ -339,14 +339,18 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         lifecycleScope.launch(Dispatchers.Default) {
             modelProducer.runTransaction {
                 lineSeries {
-                    series(
-                        x = series0.map { it.x },
-                        y = series0.map { convertY(it.y) }
-                    )
-                    series(
-                        x = series1.map { it.x },
-                        y = series1.map { convertY(it.y) }
-                    )
+                    if (series0.isNotEmpty()) {
+                        series(
+                            x = series0.map { it.x },
+                            y = series0.map { convertY(it.y) }
+                        )
+                    }
+                    if (series1.isNotEmpty()) {
+                        series(
+                            x = series1.map { it.x },
+                            y = series1.map { convertY(it.y) }
+                        )
+                    }
                 }
             }
         }
@@ -393,10 +397,13 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     private val screenWakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action
-            if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
-                Log.d("NaaradPlotFragment", "Device woke up ($action) - resetting sleeper")
-		viewModel.onScreenWake()
-//                viewModel.abortSleeper()
+            if (
+		action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT 
+                //|| action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED
+	    )
+	    {
+                Log.d("NaaradPlotFragment", "Device woke up or time changed ($action) - unblocking sleeper")
+                viewModel.onScreenWake()
             }
         }
     }
@@ -407,9 +414,11 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            requireContext().registerReceiver(screenWakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            requireContext().registerReceiver(screenWakeReceiver, filter, Context.RECEIVER_EXPORTED)
         } else {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             requireContext().registerReceiver(screenWakeReceiver, filter)

@@ -1,0 +1,98 @@
+Summary of Changes
+1. Integrated iSleepCO_ThreadSafe ( NaaradViewModel.kt):
+
+Updated sleeper instance to iSleepCO_ThreadSafe().
+
+Utilizes CompletableDeferred with withTimeoutOrNull for coroutine-native non-blocking sleep with race-free atomic abort() and reset() behavior.
+
+2. Retained Current Architecture:
+
+All external behavior and interfaces (abortSleeper(), onScreenWake(), finish(), timeout change handling, and screen wake receiver triggers) remain identical.
+
+3. Verification:
+
+Compiled cleanly via :app:assembleDebug.
+
+Deployed and verified live execution on emulator-5554 with full UI and plot state intact.
+
+-------------------------------------------------------------------------
+
+I have updated the implementation plan to address all five points of feedback from  architecture_migration_feedback.md.
+Key Refinements Incorporated
+
+1. Direct SettingsRepository -> NaaradSocketRepository Binding:
+
+  NaaradSocketRepository directly observes
+  SettingsRepository.pingTimeoutFlow, serverNameFlow, and
+  serverPortFlow within its application scope. Updating settings
+  instantly triggers sleeper.abort() on iSleepCOThreadSafe without
+  needing ViewModel bridging.
+
+2. Application Scope (applicationScope):
+
+   NaaradApp provides applicationScope =
+   CoroutineScope(SupervisorJob() +
+   Dispatchers.IO). NaaradSocketRepository operates on this app-level
+   scope so background socket jobs survive configuration changes and
+   tab switches cleanly without using GlobalScope.
+
+3. Replay-Enabled Telemetry State (replay = 1):
+
+   NaaradSocketRepository exposes incoming readings via
+   SharedFlow(replay = 1, extraBufferCapacity = 64). When
+   ControlScreen or SensorsScreen composes or after a screen rotation,
+   the latest telemetry reading renders immediately.
+
+4. Global Screen-Wake Receiver & Pager Retain:
+
+   The screen-wake BroadcastReceiver (ACTION_SCREEN_ON,
+   ACTION_USER_PRESENT) is registered at the NaaradApp /
+   NaaradSocketRepository level. Screen wake triggers
+   NaaradSocketRepository.abortSleeper() directly regardless of which
+   tab is active.
+
+   HorizontalPager uses beyondViewportPageCount = 2 to keep all 3 tab
+   composables alive in memory.
+
+5. Dependency Injection & NaaradViewModelFactory:
+
+   NaaradApp provides NaaradViewModelFactory to inject
+   SettingsRepository and NaaradSocketRepository into
+   ControlViewModel, PlotViewModel, SettingsViewModel, and
+   MainViewModel, preventing runtime InstantiationExceptions.
+
+-----------------------------------------------------------------
+
+Yes, absolutely! The migration plan has been structured into 5 distinct, incremental steps. At the completion of EACH step, the project will build cleanly (:app:assembleDebug) and be deployed so you can run, review, and refine the application before giving the go-ahead for the next step.
+Incremental Execution Breakdown
+
+1. Step 1: SettingsRepository & SettingsViewModel Integration
+
+Deliverable: Settings tab fully powered by SettingsViewModel and SettingsRepository.
+
+User Review: Test settings persistence, theme toggles, and IP/port/timeout entry.
+
+2. Step 2: NaaradSocketRepository & Application Scope (NaaradApp)
+
+Deliverable: Socket polling and iSleepCO_ThreadSafe background engine moved to app-scoped NaaradSocketRepository.
+
+User Review: Test live socket polling, instant timeout change interrupts, and screen wake triggers.
+
+3. Step 3: ControlViewModel & Floorplan ControlScreen Modernization
+
+Deliverable: Floorplan screen converted to UDF via ControlViewModel.
+
+User Review: Test lightbulb/speech bubble drag-and-drop, lamp buttons, and live temperature reading updates.
+
+4. Step 4: PlotViewModel & SensorsScreen Modernization
+
+Deliverable: Plot screen converted to UDF via PlotViewModel.
+
+User Review: Test Vico chart historical/live temperature plotting, °C/°F unit toggling, and rotation retention.
+
+5. Step 5: MainScreen, TabRow + HorizontalPager & Pure Compose MainActivity
+
+Deliverable: Single-Activity 100% Jetpack Compose architecture; deletion of all legacy Fragment wrappers (NaaradControlFragment, NaaradPlotFragment, NaaradSettingFragment, NaaradAbstractFragment, NaaradPagerAdapter).
+
+User Review: Final end-to-end review of the fully modernized Jetpack
+Compose app.

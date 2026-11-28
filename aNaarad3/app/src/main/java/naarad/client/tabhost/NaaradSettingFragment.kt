@@ -125,18 +125,13 @@ class NaaradSettingFragment : NaaradAbstractFragment() {
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        myApp = requireActivity().application as? NaaradApp
-        myApp?.makeLocks()
+        val app = requireActivity().application as NaaradApp
+        myApp = app
+        app.makeLocks()
 
-        val settingsRepo = SettingsRepository(requireContext().applicationContext)
         val settingsViewModel = ViewModelProvider(
             this,
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return SettingsViewModel(settingsRepo) as T
-                }
-            }
+            app.viewModelFactory
         )[SettingsViewModel::class.java]
 
         return ComposeView(requireContext()).apply {

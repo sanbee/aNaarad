@@ -25,8 +25,27 @@ import android.os.PowerManager.WakeLock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import naarad.client.tabhost.data.NaaradSocketRepository
+import naarad.client.tabhost.data.SettingsRepository
+import naarad.client.tabhost.ui.SettingsViewModel
 
 class NaaradApp : Application() {
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    lateinit var settingsRepository: SettingsRepository
+        private set
+
+    lateinit var socketRepository: NaaradSocketRepository
+        private set
+
+    lateinit var viewModelFactory: ViewModelProvider.Factory
+        private set
+
     var onSwipeStateChanged: ((Boolean) -> Unit)? = null
 
     var swipeState: Boolean = true
@@ -62,6 +81,21 @@ class NaaradApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+
+        settingsRepository = SettingsRepository(applicationContext)
+        socketRepository = NaaradSocketRepository(settingsRepository, applicationScope)
+
+        viewModelFactory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return when {
+                    modelClass.isAssignableFrom(SettingsViewModel::class.java) -> {
+                        SettingsViewModel(settingsRepository) as T
+                    }
+                    else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+                }
+            }
+        }
 
         val mgr = getSystemService(WINDOW_SERVICE) as? WindowManager
         val displayMetrics = DisplayMetrics()

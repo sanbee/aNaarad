@@ -21,6 +21,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.text.Spannable
@@ -167,11 +168,20 @@ class MainActivity : FragmentActivity(), NaaradPlotFragment.nPlotDataArrivalList
     override fun onResume() {
         super.onResume()
         applyAppTheme()
+        //NaaradViewModel.activeInstance?.onScreenWake()
         val myApp = application as? NaaradApp
         if (myApp != null) {
             mViewPager?.isUserInputEnabled = myApp.swipeState
         }
     }
+
+    // override fun onWindowFocusChanged(hasFocus: Boolean) {
+    //     super.onWindowFocusChanged(hasFocus)
+    //     if (hasFocus) {
+    //         Log.d("MainActivity", "onWindowFocusChanged(true) - unblocking sleeper")
+    //         NaaradViewModel.activeInstance?.onScreenWake()
+    //     }
+    // }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         activeInstance = this
