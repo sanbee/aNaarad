@@ -124,4 +124,18 @@ class SettingsRepository(context: Context) {
         prefs.edit().putBoolean("dynamicColorEnabled", enabled).apply()
         _dynamicColorFlow.value = enabled
     }
+
+    fun getPreference(key: String, defaultValue: String): String =
+        prefs.getString(key, defaultValue) ?: defaultValue
+
+    fun getPreference(key: String, defaultValue: Int): Int =
+        prefs.getInt(key, defaultValue)
+
+    fun setPreference(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+
+    fun setPreference(key: String, value: Int) {
+        prefs.edit().putInt(key, value).apply()
+    }
 }

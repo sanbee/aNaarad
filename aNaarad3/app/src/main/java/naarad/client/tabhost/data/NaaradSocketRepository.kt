@@ -33,6 +33,8 @@ import java.io.InputStreamReader
 import java.io.PrintWriter
 import java.net.Socket
 import kotlin.math.roundToLong
+import android.view.Gravity
+import kotlinx.coroutines.delay
 
 class NaaradSocketRepository(
     private val settingsRepository: SettingsRepository,
@@ -50,7 +52,8 @@ class NaaradSocketRepository(
     private var allDone = false
     private var sensorJob: Job? = null
     private var activeSocket: Socket? = null
-
+    private var wakeJob: Job? = null
+    
     init {
         applicationScope.launch {
             settingsRepository.pingTimeoutFlow.collect { newTimeout ->
@@ -65,8 +68,16 @@ class NaaradSocketRepository(
     }
 
     fun onScreenWake() {
-        sleeper.abort()
+        wakeJob?.cancel()
+        wakeJob = applicationScope.launch {
+            delay(1500L)
+            sleeper.abort()
+        }
     }
+
+    // fun onScreenWake() {
+    //     sleeper.abort()
+    // }
 
     fun startEngine() {
         allDone = false
@@ -85,7 +96,9 @@ class NaaradSocketRepository(
 
     private fun openNaaradSocket(host: String, port: Int, client: String = ""): Socket? {
         val socket = activeSocket ?: NaaradUtils.naaradSocket(host, port)?.also { activeSocket = it } ?: run {
-            Log.d(client, "Error in openNaaradSocket (${NaaradUtils.serverName}, ${NaaradUtils.serverPort})")
+	    val msg="Error in openNaaradSocket (${NaaradUtils.serverName}, ${NaaradUtils.serverPort})"
+            Log.d(client, msg)
+	    NaaradUtils.toast(msg, Gravity.BOTTOM);
             return null
         }
         return socket
@@ -199,7 +212,9 @@ class NaaradSocketRepository(
                                 _latestTelemetryFlow.tryEmit(jsonStr)
                             }
                         } catch (e: Exception) {
-                            Log.d("NaaradSocketRepository", "Error parsing JSON: ${e.message}")
+			    val msg="Error parsing JSON: ${e.message}"
+                            Log.d("NaaradSocketRepository:", msg)
+			    NaaradUtils.toast(msg, Gravity.BOTTOM)
                         }
                     }
                     messagesList.add(message)

@@ -86,7 +86,6 @@ object NaaradUtils {
             livePingTimeout = newVal
             if (oldVal != newVal) {
                 NaaradViewModel.activeInstance?.abortSleeper()
-                NaaradPlotFragment.activeInstance?.abortSleeperForTimeoutChange()
             }
         }
     var currentPingTimeout: Double                   // User setting (infrequently changed)
@@ -96,7 +95,6 @@ object NaaradUtils {
             livePingTimeout = value
             if (oldVal != value) {
                 NaaradViewModel.activeInstance?.abortSleeper()
-                NaaradPlotFragment.activeInstance?.abortSleeperForTimeoutChange()
             }
         }
 
@@ -253,6 +251,16 @@ object NaaradUtils {
         }
         NaaradAbstractFragment.mActivity?.runOnUiThread(ToastOnUIThread(msg, gravity))
     }
+    // //
+    // //---------------------------------------------------------------------------------------------
+    // //
+    // fun showToast(context: Context, msg: String?) {
+    // 	if (msg.isNullOrBlank()) return
+    // 	val appCtx = context.applicationContext
+    // 	Handler(Looper.getMainLooper()).post {
+    //         Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
+    // 	}
+    // }
     //
     //---------------------------------------------------------------------------------------------
     //
