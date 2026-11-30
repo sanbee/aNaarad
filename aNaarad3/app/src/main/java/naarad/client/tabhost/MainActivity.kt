@@ -50,6 +50,39 @@ class MainActivity : FragmentActivity(), NaaradPlotFragment.nPlotDataArrivalList
     private var gUIHandler: Handler? = null
     private var gRunnableBlinker: mRunnable? = null
 
+    //
+    // 1. onStart() and onStop() re-creates Proven Pre-Migration
+    //    Behavior: Before the migration, socket polling
+    //    (SensorDataSource) was tied to onStart() and onStop(). This
+    //    restores that exact, rock-solid lifecycle behavior.
+    //
+    // 2. Guaranteed Network Readiness: MainActivity.onStart() is called by
+    //    Android OS after the Activity comes to the foreground and the OS
+    //    has brought network interfaces back online after device/host sleep.
+    //
+    // 3. Clean Battery & Socket Resource Teardown: MainActivity.onStop()
+    //    ensures that when the user locks the screen or moves away from the
+    //    app, socket connections and coroutine pings are completely
+    //    stopped-preventing socket errors over suspended networks.
+    //
+    // 4. Future-Proof for Step 5: As we complete the migration in Step 5
+    //    (where MainActivity becomes the single host Activity for all tabs),
+    //    MainActivity's onStart() and onStop() will continue to serve as the
+    //    single, clean source of truth for controlling socket engine
+    //    execution.
+
+    override fun onStart() {
+        super.onStart()
+        Log.d("MainActivity", "onStart() -> startEngine()")
+        (application as NaaradApp).socketRepository.startEngine()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Log.d("MainActivity", "onStop() -> stopEngine()")
+        (application as NaaradApp).socketRepository.stopEngine()
+    }
+
     private fun formatTabTitle(icon: String, title: String): CharSequence {
         val fullText = "$icon\n$title"
         val spannable = SpannableString(fullText)

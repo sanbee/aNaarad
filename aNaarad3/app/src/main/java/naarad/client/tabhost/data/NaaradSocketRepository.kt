@@ -70,7 +70,9 @@ class NaaradSocketRepository(
     fun onScreenWake() {
         wakeJob?.cancel()
         wakeJob = applicationScope.launch {
+            closeNaaradSocket() // Clears the stale pre-sleep activeSocket reference
             delay(1500L)
+	    sleeper.reset()
             sleeper.abort()
         }
     }
@@ -94,15 +96,63 @@ class NaaradSocketRepository(
         closeNaaradSocket()
     }
 
-    private fun openNaaradSocket(host: String, port: Int, client: String = ""): Socket? {
-        val socket = activeSocket ?: NaaradUtils.naaradSocket(host, port)?.also { activeSocket = it } ?: run {
-	    val msg="Error in openNaaradSocket (${NaaradUtils.serverName}, ${NaaradUtils.serverPort})"
-            Log.d(client, msg)
-	    NaaradUtils.toast(msg, Gravity.BOTTOM);
-            return null
-        }
-        return socket
+    // private fun openNaaradSocket(host: String, port: Int, client: String = ""): Socket? {
+    // 	activeSocket?.let { soc ->
+    //         if (soc.isClosed || !soc.isConnected) closeNaaradSocket()
+    // 	}
+    // 	if (activeSocket != null) return activeSocket
+
+    // 	var attempts = 0
+    // 	while (attempts < 3) {
+    //         val socket = NaaradUtils.naaradSocket(host, port) ?: return null
+    // 	    if (socket.isConnected) {
+    // 		activeSocket = socket
+    // 		return socket
+    // 	    }
+    //         // if (socket != null && socket.isConnected) {
+    // 	    // 	activeSocket = socket
+    // 	    // 	return socket
+    //         // }
+    //         attempts++
+    //         if (attempts < 3) Thread.sleep(1000L) // Brief delay for Wi-Fi reconnection
+    // 	}
+    // 	NaaradUtils.toast("Failed to connect($attempts): (${host}, ${port}", Gravity.BOTTOM);
+    // 	return null
+    // }
+
+    private  fun openNaaradSocket(host: String, port: Int, client: String = ""): Socket? {
+	var attempts = 0
+	while (attempts < 3 && (allDone == false && sensorJob?.isActive == true)) {
+            if (NaaradUtils.isWifiConnected) {
+		try {
+                    val soc = NaaradUtils.naaradSocket(host, port)
+                    if (soc.isConnected) {
+			activeSocket = soc
+			return soc
+		    }
+		} catch (e: Exception) {
+		    val msg = "Socket connect attempt ${attempts + 1} failed: ${e.message}"
+                    Log.d(client, msg)
+		    NaaradUtils.toast(msg, Gravity.BOTTOM)
+		}
+            }
+            attempts++
+            if (attempts < 3) {
+		Thread.sleep(1500L) // Wait 1.5s for Wi-Fi radio to finish re-associating
+            }
+	}
+	return null
     }
+
+    // private fun openNaaradSocket(host: String, port: Int, client: String = ""): Socket? {
+    //     val socket = activeSocket ?: NaaradUtils.naaradSocket(host, port)?.also { activeSocket = it } ?: run {
+    // 	    val msg="Error in openNaaradSocket (${NaaradUtils.serverName}, ${NaaradUtils.serverPort})"
+    //         Log.d(client, msg)
+    // 	    NaaradUtils.toast(msg, Gravity.BOTTOM);
+    //         return null
+    //     }
+    //     return socket
+    // }
 
     private fun finishNaaradProtocol(mySocWriter: PrintWriter) {
         NaaradUtils.naaradWriter(mySocWriter, "done")

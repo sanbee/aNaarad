@@ -460,7 +460,7 @@ object NaaradUtils {
             }
         } catch (e: Exception) {
             // Rethrow exception or wrap with detailed host/port message
-	    val errMsg="Error establishing socket connection to $hostName:$port - ${e.message}"
+	    val errMsg="Error connection to $hostName:$port - ${e.message}"
 	    uiToast(errMsg,Gravity.BOTTOM)
             throw IOException(errMsg, e)
         }
