@@ -117,38 +117,48 @@ object NaaradUtils {
     //---------------------------------------------------------------------------------------------
     //
     inline fun <reified T> setPreference(name: String?, value: T) {
-	val ctx = NaaradAbstractFragment.mActivity ?: return
-	val prefs: SharedPreferences = ctx.getSharedPreferences("nSettings", Context.MODE_PRIVATE)
-	val editor: SharedPreferences.Editor = prefs.edit()
+        val prefsToUse = prefs ?: NaaradAbstractFragment.mActivity?.getSharedPreferences("nSettings", Context.MODE_PRIVATE) ?: return
+        val editor = prefsToUse.edit()
 
-	when (value) {
+        when (value) {
             is String? -> editor.putString(name, value)
             is Int -> editor.putInt(name, value)
             is Boolean -> editor.putBoolean(name, value)
             is Long -> editor.putLong(name, value)
             is Float -> editor.putFloat(name, value)
             else -> throw IllegalArgumentException("Unsupported preference type: ${T::class.java.name}")
-	}
+        }
 
-	editor.apply() // Highly recommended over commit() to prevent UI freezing
+        editor.apply()
     }
 
-    //---------------------------------------------------------------------------------------------
-
     inline fun <reified T> getPreference(name: String?, defValue: T): T {
-	val ctx = NaaradAbstractFragment.mActivity ?: return defValue
-	val prefs: SharedPreferences = ctx.getSharedPreferences("nSettings", Context.MODE_PRIVATE)
+        val prefsToUse = prefs ?: NaaradAbstractFragment.mActivity?.getSharedPreferences("nSettings", Context.MODE_PRIVATE) ?: return defValue
 
-	val result: Any? = when (T::class) {
-            String::class -> prefs.getString(name, defValue as? String)
-            Int::class -> prefs.getInt(name, defValue as Int)
-            Boolean::class -> prefs.getBoolean(name, defValue as Boolean)
-            Long::class -> prefs.getLong(name, defValue as Long)
-            Float::class -> prefs.getFloat(name, defValue as Float)
+        val result: Any? = when (T::class) {
+            String::class -> prefsToUse.getString(name, defValue as? String)
+            Int::class -> prefsToUse.getInt(name, defValue as Int)
+            Boolean::class -> prefsToUse.getBoolean(name, defValue as Boolean)
+            Long::class -> prefsToUse.getLong(name, defValue as Long)
+            Float::class -> prefsToUse.getFloat(name, defValue as Float)
             else -> throw IllegalArgumentException("Unsupported preference type: ${T::class.java.name}")
-	}
+        }
 
-	return (result as? T) ?: defValue
+        return (result as? T) ?: defValue
+    }
+
+    fun initPreferences(context: Context) {
+        val p = context.getSharedPreferences("nSettings", Context.MODE_PRIVATE)
+        prefs = p
+
+        val timerangeStr = p.getString("plotTimerange", DEFAULT_PLOTTIMERANGE) ?: DEFAULT_PLOTTIMERANGE
+        livePlotTimerange = parseHmsToSeconds(timerangeStr)
+
+        val resyncStr = p.getString("reSyncTimescale", DEFAULT_RESYNCTIMESCALE) ?: DEFAULT_RESYNCTIMESCALE
+        livePlotReSyncTimescale = parseHmsToSeconds(resyncStr)
+
+        val pingStr = p.getString("pingTimeout", DEFAULT_PINGTIMEOUT) ?: DEFAULT_PINGTIMEOUT
+        livePingTimeout = parseHmsToSeconds(pingStr)
     }
     //
     //---------------------------------------------------------------------------------------------

@@ -88,13 +88,14 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString("plotTimerange", value).apply()
             NaaradUtils.currentPlotTimerangeStr = value
             _plotTimerangeFlow.value = value
+            naarad.client.tabhost.NaaradPlotFragment.activeInstance?.pruneAndRefreshChart()
         }
     }
 
     fun updateReSyncTimescale(value: String) {
         val sec = NaaradUtils.parseHmsToSeconds(value)
         if (sec > 0.0) {
-            prefs.edit().putString("livePlotReSyncTimescale", value).apply()
+            prefs.edit().putString("reSyncTimescale", value).apply()
             NaaradUtils.currentPlotReSyncTimescaleStr = value
             _reSyncTimescaleFlow.value = value
         }

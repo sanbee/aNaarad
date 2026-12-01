@@ -38,6 +38,8 @@ import com.patrykandpatrick.vico.core.common.data.ExtraStore
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
 import com.patrykandpatrick.vico.compose.cartesian.VicoZoomState
 import com.patrykandpatrick.vico.core.cartesian.Zoom
+import com.patrykandpatrick.vico.core.cartesian.Scroll
+import com.patrykandpatrick.vico.core.cartesian.AutoScrollCondition
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
@@ -334,10 +336,14 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 
                     CartesianChartHost(
                         chart = chart,
-			animationSpec = null,
-			modelProducer = modelProducer,
+                        animationSpec = null,
+                        modelProducer = modelProducer,
                         modifier = Modifier.fillMaxSize().weight(1f),
-                        scrollState = rememberVicoScrollState(scrollEnabled = true),
+                        scrollState = rememberVicoScrollState(
+                            scrollEnabled = true,
+                            initialScroll = Scroll.Absolute.End,
+                            autoScrollCondition = AutoScrollCondition { _, _ -> true }
+                        ),
                         zoomState = rememberVicoZoomState(zoomEnabled = true, initialZoom = remember { Zoom.Content })
                     )
                 }
@@ -539,6 +545,12 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
                 seriesList.subList(0, idx).clear()
             }
         }
+    }
+
+    fun pruneAndRefreshChart() {
+        pruneOldData(nodeSeriesData[0])
+        pruneOldData(nodeSeriesData[1])
+        updateVicoChart()
     }
     
     fun stopDataSource() {

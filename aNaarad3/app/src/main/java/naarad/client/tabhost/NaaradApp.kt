@@ -82,6 +82,7 @@ class NaaradApp : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        NaaradUtils.initPreferences(applicationContext)
         settingsRepository = SettingsRepository(applicationContext)
         socketRepository = NaaradSocketRepository(settingsRepository, applicationScope)
 
