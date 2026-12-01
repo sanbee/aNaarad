@@ -227,6 +227,17 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
 
+            // Helper function to check if input is a complete time unit string (ends with d, h, m, or s)
+            fun isCompleteDhmsString(input: String): Boolean {
+                val trimmed = input.trim()
+                if (trimmed.isEmpty()) return false
+                val lastChar = trimmed.last()
+                return lastChar.equals('d', ignoreCase = true) ||
+                       lastChar.equals('h', ignoreCase = true) ||
+                       lastChar.equals('m', ignoreCase = true) ||
+                       lastChar.equals('s', ignoreCase = true)
+            }
+
             // Compact Time Configuration Entry Boxes (First item in Settings)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -236,9 +247,11 @@ fun SettingsScreen(
                     value = pingTimeout,
                     onValueChange = { newValue ->
                         pingTimeout = newValue
-                        val sec = NaaradUtils.parseHmsToSeconds(newValue)
-                        if (sec > 0.0) {
-                            onPingTimeoutChanged(newValue)
+                        if (isCompleteDhmsString(newValue)) {
+                            val sec = NaaradUtils.parseHmsToSeconds(newValue)
+                            if (sec > 0.0) {
+                                onPingTimeoutChanged(newValue)
+                            }
                         }
                     },
                     label = { Text("Ping Timeout") },
@@ -247,6 +260,10 @@ fun SettingsScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
                         keyboardController?.hide()
+                        val sec = NaaradUtils.parseHmsToSeconds(pingTimeout)
+                        if (sec > 0.0) {
+                            onPingTimeoutChanged(pingTimeout)
+                        }
                     })
                 )
 
@@ -254,9 +271,11 @@ fun SettingsScreen(
                     value = plotTimerange,
                     onValueChange = { newValue ->
                         plotTimerange = newValue
-                        val sec = NaaradUtils.parseHmsToSeconds(newValue)
-                        if (sec > 0.0) {
-                            onPlotTimerangeChanged(newValue)
+                        if (isCompleteDhmsString(newValue)) {
+                            val sec = NaaradUtils.parseHmsToSeconds(newValue)
+                            if (sec > 0.0) {
+                                onPlotTimerangeChanged(newValue)
+                            }
                         }
                     },
                     label = { Text("Plot Range") },
@@ -265,6 +284,10 @@ fun SettingsScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
                         keyboardController?.hide()
+                        val sec = NaaradUtils.parseHmsToSeconds(plotTimerange)
+                        if (sec > 0.0) {
+                            onPlotTimerangeChanged(plotTimerange)
+                        }
                     })
                 )
 
@@ -272,9 +295,11 @@ fun SettingsScreen(
                     value = reSyncTimescale,
                     onValueChange = { newValue ->
                         reSyncTimescale = newValue
-                        val sec = NaaradUtils.parseHmsToSeconds(newValue)
-                        if (sec > 0.0) {
-                            onReSyncTimescaleChanged(newValue)
+                        if (isCompleteDhmsString(newValue)) {
+                            val sec = NaaradUtils.parseHmsToSeconds(newValue)
+                            if (sec > 0.0) {
+                                onReSyncTimescaleChanged(newValue)
+                            }
                         }
                     },
                     label = { Text("ReSync Scale") },
@@ -283,6 +308,10 @@ fun SettingsScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
                         keyboardController?.hide()
+                        val sec = NaaradUtils.parseHmsToSeconds(reSyncTimescale)
+                        if (sec > 0.0) {
+                            onReSyncTimescaleChanged(reSyncTimescale)
+                        }
                     })
                 )
             }

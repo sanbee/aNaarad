@@ -544,6 +544,10 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
             if (idx > 0) {
                 seriesList.subList(0, idx).clear()
             }
+            if (seriesList.isNotEmpty()) {
+                val spanHours = (seriesList.last().x - seriesList.first().x) / 3600000.0
+                Log.d("pruneOldData", "timerangeSetting=${timeRangeSec}s (${timeRangeSec/3600.0}h), pointsRemaining=${seriesList.size}, spanHours=${"%.2f".format(spanHours)}h")
+            }
         }
     }
 
@@ -560,7 +564,9 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 
     override fun onResume() {
         super.onResume()
+        activeInstance = this
         themeModeState = getPreference("themeMode", 0)
+        pruneAndRefreshChart()
     }
 
     override fun onDestroyView() {
@@ -657,10 +663,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 			val roundedRelativeX = kotlin.math.round(relativeX)
 			val point = TelemetryDataPoint(roundedRelativeX, temp)
 			synchronized(nodeSeriesData[sIndex]) {
-
-
                             nodeSeriesData[sIndex].add(point)
-                            pruneOldData(nodeSeriesData[sIndex])
 			}
 			updated = true
 		    }
@@ -670,6 +673,11 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
             }
         }
 
+        if (updated) {
+            for (series in nodeSeriesData) {
+                pruneOldData(series)
+            }
+        }
     }
 
     private fun publishJSON(message: String, force: Boolean = false) {
