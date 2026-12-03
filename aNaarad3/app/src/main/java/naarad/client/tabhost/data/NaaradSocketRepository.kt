@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import naarad.client.tabhost.NaaradUtils
 import naarad.client.tabhost.iSleepCO_ThreadSafe
@@ -42,6 +43,7 @@ class NaaradSocketRepository(
 ) {
     val sleeper = iSleepCO_ThreadSafe()
     var getLastPlotTimeMs: ((nodeId: Int) -> Long)? = null
+//    var getLastPlotTimeMs: ((nodeId: IntArray) -> Long)? = null
 
     private val _latestTelemetryFlow = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 64)
     val latestTelemetryFlow: SharedFlow<String> = _latestTelemetryFlow.asSharedFlow()
@@ -54,17 +56,31 @@ class NaaradSocketRepository(
     private var activeSocket: Socket? = null
     private var wakeJob: Job? = null
     
-    init {
-        applicationScope.launch {
-            settingsRepository.pingTimeoutFlow.collect { newTimeout ->
-                Log.d("NaaradSocketRepository", "pingTimeoutFlow updated to: $newTimeout - aborting sleeper")
-                sleeper.abort()
-            }
-        }
+    fun abortSleeper() {
+	sleeper.abort()
     }
 
-    fun abortSleeper() {
-        sleeper.abort()
+    init {
+	// Add observation for pingTimeoutFlow.
+	// This coroutine will be triggered whenever pingTimeout value is changed.
+	applicationScope.launch {
+            settingsRepository.pingTimeoutFlow
+		.drop(1) // Drop the first emitted value -- this could be the one when the app starts
+		.collect { newTimeout ->
+		    Log.d("NaaradSocketRepository", "pingTimeoutFlow updated to: $newTimeout - aborting sleeper")
+		    abortSleeper()
+		}
+	}
+	// Add observation for plotTimerangeFlow:
+	// This coroutine will be triggered whenever plotTimerange value is changed.
+	applicationScope.launch {
+            settingsRepository.plotTimerangeFlow
+		.drop(1) // Drop the first emitted value -- this could be the one when the app starts
+		.collect { newRange ->
+		    Log.d("NaaradSocketRepository", "plotTimerangeFlow updated to: $newRange - aborting sleeper")
+		    abortSleeper()
+		}
+	}
     }
 
     fun onScreenWake() {
@@ -122,7 +138,8 @@ class NaaradSocketRepository(
 
     private  fun openNaaradSocket(host: String, port: Int, client: String = ""): Socket? {
 	var attempts = 0
-	while (attempts < 3 && (allDone == false && sensorJob?.isActive == true)) {
+	val nAttempts = 3
+	while (attempts < nAttempts && (allDone == false && sensorJob?.isActive == true)) {
             if (NaaradUtils.isWifiConnected) {
 		try {
                     val soc = NaaradUtils.naaradSocket(host, port)
@@ -133,14 +150,15 @@ class NaaradSocketRepository(
 		} catch (e: Exception) {
 		    val msg = "Socket connect attempt ${attempts + 1} failed: ${e.message}"
                     Log.d(client, msg)
-		    NaaradUtils.toast(msg, Gravity.BOTTOM)
+		    NaaradUtils.uiToast(msg, Gravity.BOTTOM)
 		}
             }
             attempts++
-            if (attempts < 3) {
+            if (attempts < nAttempts) {
 		Thread.sleep(1500L) // Wait 1.5s for Wi-Fi radio to finish re-associating
             }
 	}
+//	NaaradUtils.uiToast("Socket connectiong failed after ${nAttempts} attempts",Gravity.BOTTOM)
 	return null
     }
 

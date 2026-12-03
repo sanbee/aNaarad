@@ -44,60 +44,54 @@ object NaaradUtils {
     var prefs: SharedPreferences? = null
     var nodeID2Ndx: java.util.HashMap<Int?, Int?>? = null
 
+    // ----------------------------------------------------------------------
     // Default time range of 30 min (in seconds)
-    var livePlotReSyncTimescale: Double = currentPlotReSyncTimescale // To be used in loops
+    val livePlotReSyncTimescale: Double = currentPlotReSyncTimescale
     var currentPlotReSyncTimescaleStr: String
         get() = getPreference("reSyncTimescale", DEFAULT_RESYNCTIMESCALE)
         set(value) {
-            setPreference("reSyncTimescale", value)
-            livePlotReSyncTimescale = parseHmsToSeconds(value)
+            val newVal = parseHmsToSeconds(value)
+            if (livePingTimeout != newVal) {
+		setPreference("reSyncTimescale", value)
+		livePlotReSyncTimescale = parseHmsToSeconds(value)
+	    }
         }
-    var currentPlotReSyncTimescale: Double             // User setting (infrequently changed)
+    val currentPlotReSyncTimescale: Double             // User setting (infrequently changed)
         get() = parseHmsToSeconds(currentPlotReSyncTimescaleStr)
-        set(value) {
-            livePlotReSyncTimescale = value
-        }
 
+    // ----------------------------------------------------------------------
     // Default time range of 2 days (in seconds)
-    var livePlotTimerange: Double = currentPlotTimerange // To be used in loops
+    val livePlotTimerange: Double = currentPlotTimerange
     var currentPlotTimerangeStr: String
         get() = getPreference("plotTimerange", DEFAULT_PLOTTIMERANGE)
         set(value) {
-            setPreference("plotTimerange", value)
-            livePlotTimerange = parseHmsToSeconds(value)
+            val newVal = parseHmsToSeconds(value)
+            if (livePingTimeout != newVal) {
+		setPreference("plotTimerange", value)
+		livePlotTimerange = parseHmsToSeconds(value)
+                NaaradViewModel.activeInstance?.abortSleeper()
+	    }
         }
-    var currentPlotTimerange: Double             // User setting (infrequently changed)
+    val currentPlotTimerange: Double             // User setting (infrequently changed)
         get() = parseHmsToSeconds(currentPlotTimerangeStr)
-        set(value) {
-            livePlotTimerange = value
-        }
 
+    // ----------------------------------------------------------------------
     // Timeout in seconds used to ping the server for live sensor data
-    // If a new values is set, it also interrupts the ISleep.sleep()
-    // in NPF::doInBackgroupd() which then gets then instantly gets
-    // the new value.
-    var livePingTimeout: Double = currentPingTimeout // To be used in loops
+    val livePingTimeout: Double = currentPingTimeout
     var currentPingTimeoutStr: String
         get() = getPreference("pingTimeout", DEFAULT_PINGTIMEOUT)
         set(value) {
-            val oldVal = livePingTimeout
-            setPreference("pingTimeout", value)
             val newVal = parseHmsToSeconds(value)
-            livePingTimeout = newVal
-            if (oldVal != newVal) {
+            if (livePingTimeout != newVal) {
+		setPreference("pingTimeout", value)
+		livePingTimeout = newVal
                 NaaradViewModel.activeInstance?.abortSleeper()
             }
         }
-    var currentPingTimeout: Double                   // User setting (infrequently changed)
+    val currentPingTimeout: Double                   // User setting (infrequently changed)
         get() = parseHmsToSeconds(currentPingTimeoutStr)
-        set(value) {
-            val oldVal = livePingTimeout
-            livePingTimeout = value
-            if (oldVal != value) {
-                NaaradViewModel.activeInstance?.abortSleeper()
-            }
-        }
 
+    // ----------------------------------------------------------------------
     var serverName: String
         get() {
             return getPreference("serverName", DEFAULT_SERVER)
@@ -151,14 +145,11 @@ object NaaradUtils {
         val p = context.getSharedPreferences("nSettings", Context.MODE_PRIVATE)
         prefs = p
 
-        val timerangeStr = p.getString("plotTimerange", DEFAULT_PLOTTIMERANGE) ?: DEFAULT_PLOTTIMERANGE
-        livePlotTimerange = parseHmsToSeconds(timerangeStr)
-
-        val resyncStr = p.getString("reSyncTimescale", DEFAULT_RESYNCTIMESCALE) ?: DEFAULT_RESYNCTIMESCALE
-        livePlotReSyncTimescale = parseHmsToSeconds(resyncStr)
-
-        val pingStr = p.getString("pingTimeout", DEFAULT_PINGTIMEOUT) ?: DEFAULT_PINGTIMEOUT
-        livePingTimeout = parseHmsToSeconds(pingStr)
+        currentPlotTimerangeStr = p.getString("plotTimerange", DEFAULT_PLOTTIMERANGE) ?: DEFAULT_PLOTTIMERANGE
+        currentPlotReSyncTimescaleStr = p.getString("reSyncTimescale", DEFAULT_RESYNCTIMESCALE) ?: DEFAULT_RESYNCTIMESCALE
+        currentPingTimeoutStr = p.getString("pingTimeout", DEFAULT_PINGTIMEOUT) ?: DEFAULT_PINGTIMEOUT
+        serverName = p.getString("serverName", DEFAULT_SERVER) ?: DEFAULT_SERVER
+        serverPort = p.getInt("serverPort", DEFAULT_PORT)
     }
     //
     //---------------------------------------------------------------------------------------------

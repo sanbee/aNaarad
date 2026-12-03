@@ -173,6 +173,32 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 	    }
 	}
 
+	// // Memory and runtime optimized O(K) version (zero allocations).
+	// viewModel.getLastPlotTimeMs = { keys: IntArray ->
+	//     var maxLastX = Double.NEGATIVE_INFINITY
+	//     var foundAny = false
+
+	//     for (i in keys.indices) {
+	// 	val seriesIndex = NaaradUtils.nodeID2NdxMap[keys[i]]
+	// 	if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
+	// 	    val series = nodeSeriesData[seriesIndex]
+	// 	    synchronized(series) {
+	// 		val lastPoint = series.lastOrNull()
+	// 		if (lastPoint != null && lastPoint.x > maxLastX) {
+	// 		    maxLastX = lastPoint.x
+	// 		    foundAny = true
+	// 		}
+	// 	    }
+	// 	}
+	//     }
+
+	//     if (foundAny) {
+	// 	(maxLastX + baseTimestampState.value).toLong()
+	//     } else {
+	// 	0L
+	//     }
+	// }
+
 
 
         viewModel.publishJSONCallback = { message, force ->
@@ -533,23 +559,73 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     }
 
 
-    private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>) {
-        if (seriesList.isEmpty()) return
-        val currentMaxX = seriesList.last().x
-        val timeRangeSec = NaaradUtils.livePlotTimerange
-        val minX = currentMaxX - (timeRangeSec * 1000.0)
+    // private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>) {
+    //     if (seriesList.isEmpty()) return
+    //     val currentMaxX = seriesList.last().x
+    //     val timeRangeSec = NaaradUtils.livePlotTimerange
+    //     val minX = currentMaxX - (timeRangeSec * 1000.0)
         
-        synchronized(seriesList) {
-            val idx = seriesList.indexOfFirst { it.x >= minX }
-            if (idx > 0) {
-                seriesList.subList(0, idx).clear()
-            }
-            if (seriesList.isNotEmpty()) {
-                val spanHours = (seriesList.last().x - seriesList.first().x) / 3600000.0
-                Log.d("pruneOldData", "timerangeSetting=${timeRangeSec}s (${timeRangeSec/3600.0}h), pointsRemaining=${seriesList.size}, spanHours=${"%.2f".format(spanHours)}h")
-            }
+    //     synchronized(seriesList) {
+    //         val idx = seriesList.indexOfFirst { it.x >= minX }
+    //         if (idx > 0) {
+    //             seriesList.subList(0, idx).clear()
+    //         }
+    //         if (seriesList.isNotEmpty()) {
+    //             val spanHours = (seriesList.last().x - seriesList.first().x) / 3600000.0
+    //             //Log.d("pruneOldData", "timerangeSetting=${timeRangeSec}s (${timeRangeSec/3600.0}h), pointsRemaining=${seriesList.size}, spanHours=${"%.2f".format(spanHours)}h")
+    //         }
+    //     }
+    // }
+
+    // New function with bound checks and no search.
+    private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>) {
+    synchronized(seriesList) {
+        if (seriesList.isEmpty()) return
+
+        val timerangeSec = NaaradUtils.livePlotTimerange
+        val minX = seriesList.last().x - (timerangeSec * 1000.0)
+
+        var prunedCount = 0
+        while (seriesList.isNotEmpty() && seriesList.first().x < minX) {
+            seriesList.removeAt(0)
+            prunedCount++
+        }
+
+        if (prunedCount > 0) {
+            val spanHours = (seriesList.last().x - seriesList.first().x) / 3600000.0
+            Log.d("pruneOldData",
+		  "Pruned $prunedCount points, livePlotTimerange=${timerangeSec}s"+
+		      " (${timerangeSec/3600.0}h), pointsRemaining=${seriesList.size},"+
+		      " spanHours=${"%.2f".format(spanHours)}h")
         }
     }
+}
+
+// // With binary search
+    
+// private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>) {
+//     synchronized(seriesList) {
+//         if (seriesList.isEmpty()) return
+
+//         val minX = seriesList.last().x - (NaaradUtils.livePlotTimerange * 1000.0)
+
+//         // 1. O(1) Fast Path: If the oldest point is already > minX, exit immediately
+//         if (seriesList.first().x > minX) return
+
+//         // 2. O(log N) Binary Search for the first element with x > minX
+//         // Returning -1 for (x <= minX) and 1 for (x > minX) never returns 0,
+//         // guaranteeing binarySearch returns -(insertionPoint + 1).
+//         val rawIdx = seriesList.binarySearch { point ->
+//             if (point.x <= minX) -1 else 1
+//         }
+//         val firstValidIdx = -(rawIdx + 1)
+
+//         // 3. Single bulk shift (System.arraycopy under the hood)
+//         if (firstValidIdx > 0) {
+//             seriesList.subList(0, firstValidIdx).clear()
+//         }
+//     }
+// }
 
     fun pruneAndRefreshChart() {
         pruneOldData(nodeSeriesData[0])
@@ -566,7 +642,6 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         super.onResume()
         activeInstance = this
         themeModeState = getPreference("themeMode", 0)
-        pruneAndRefreshChart()
     }
 
     override fun onDestroyView() {
@@ -694,6 +769,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
                 android.util.Log.e("NaaradPlotFragment", "Failed to parse JSON for callback: $jsonStr")
             }
         }
+        updateVicoChart()
     }
     
 }

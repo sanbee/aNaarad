@@ -33,7 +33,6 @@ class NaaradViewModel(application: Application) : AndroidViewModel(application) 
         activeInstance = this
         viewModelScope.launch {
             socketRepository.latestTelemetryFlow.collect { jsonStr ->
-                onDataArrivalCallback?.invoke(jsonStr)
                 publishJSONCallback?.invoke(jsonStr, false)
                 updateChartCallback?.invoke()
             }
