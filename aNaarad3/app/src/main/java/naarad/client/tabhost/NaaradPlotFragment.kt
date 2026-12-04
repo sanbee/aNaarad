@@ -579,27 +579,27 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 
     // New function with bound checks and no search.
     private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>) {
-    synchronized(seriesList) {
-        if (seriesList.isEmpty()) return
+	synchronized(seriesList) {
+            if (seriesList.isEmpty()) return
 
-        val timerangeSec = NaaradUtils.livePlotTimerange
-        val minX = seriesList.last().x - (timerangeSec * 1000.0)
+            val timerangeSec = NaaradUtils.livePlotTimerange
+            val minX = seriesList.last().x - (timerangeSec * 1000.0)
 
-        var prunedCount = 0
-        while (seriesList.isNotEmpty() && seriesList.first().x < minX) {
-            seriesList.removeAt(0)
-            prunedCount++
-        }
+            var prunedCount = 0
+            while (seriesList.isNotEmpty() && seriesList.first().x < minX) {
+		seriesList.removeAt(0)
+		prunedCount++
+            }
 
-        if (prunedCount > 0) {
-            val spanHours = (seriesList.last().x - seriesList.first().x) / 3600000.0
-            Log.d("pruneOldData",
-		  "Pruned $prunedCount points, livePlotTimerange=${timerangeSec}s"+
-		      " (${timerangeSec/3600.0}h), pointsRemaining=${seriesList.size},"+
-		      " spanHours=${"%.2f".format(spanHours)}h")
-        }
+            if (prunedCount > 0) {
+		val spanHours = (seriesList.last().x - seriesList.first().x) / 3600000.0
+		Log.d("pruneOldData",
+		      "Pruned $prunedCount points, livePlotTimerange=${timerangeSec}s"+
+			  " (${timerangeSec/3600.0}h), pointsRemaining=${seriesList.size},"+
+			  " spanHours=${"%.2f".format(spanHours)}h")
+            }
+	}
     }
-}
 
 // // With binary search
     

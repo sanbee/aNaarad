@@ -46,50 +46,69 @@ object NaaradUtils {
 
     // ----------------------------------------------------------------------
     // Default time range of 30 min (in seconds)
-    val livePlotReSyncTimescale: Double = currentPlotReSyncTimescale
+    var livePlotReSyncTimescale: Double = currentPlotReSyncTimescale
+
+    // The setter below is intended to be used only from the Settings tab UI
     var currentPlotReSyncTimescaleStr: String
         get() = getPreference("reSyncTimescale", DEFAULT_RESYNCTIMESCALE)
         set(value) {
             val newVal = parseHmsToSeconds(value)
-            if (livePingTimeout != newVal) {
-		setPreference("reSyncTimescale", value)
-		livePlotReSyncTimescale = parseHmsToSeconds(value)
-	    }
+            if (livePlotReSyncTimescale != newVal) {
+                setPreference("reSyncTimescale", value)
+                livePlotReSyncTimescale = newVal
+            }
         }
-    val currentPlotReSyncTimescale: Double             // User setting (infrequently changed)
+    var currentPlotReSyncTimescale: Double             // User setting (infrequently changed)
         get() = parseHmsToSeconds(currentPlotReSyncTimescaleStr)
+        set(value) {
+            livePlotReSyncTimescale = value
+        }
 
     // ----------------------------------------------------------------------
     // Default time range of 2 days (in seconds)
-    val livePlotTimerange: Double = currentPlotTimerange
+    var livePlotTimerange: Double = currentPlotTimerange
+
+    // The setter below is intended to be used only from the Settings tab UI
     var currentPlotTimerangeStr: String
         get() = getPreference("plotTimerange", DEFAULT_PLOTTIMERANGE)
         set(value) {
             val newVal = parseHmsToSeconds(value)
-            if (livePingTimeout != newVal) {
-		setPreference("plotTimerange", value)
-		livePlotTimerange = parseHmsToSeconds(value)
+            if (livePlotTimerange != newVal) {
+                setPreference("plotTimerange", value)
+                livePlotTimerange = newVal
                 NaaradViewModel.activeInstance?.abortSleeper()
-	    }
+            }
         }
-    val currentPlotTimerange: Double             // User setting (infrequently changed)
+    var currentPlotTimerange: Double             // User setting (infrequently changed)
         get() = parseHmsToSeconds(currentPlotTimerangeStr)
+        set(value) {
+            livePlotTimerange = value
+        }
 
     // ----------------------------------------------------------------------
     // Timeout in seconds used to ping the server for live sensor data
-    val livePingTimeout: Double = currentPingTimeout
+    var livePingTimeout: Double = currentPingTimeout
+
+    // The setter below is intended to be used only from the Settings tab UI
     var currentPingTimeoutStr: String
         get() = getPreference("pingTimeout", DEFAULT_PINGTIMEOUT)
         set(value) {
             val newVal = parseHmsToSeconds(value)
             if (livePingTimeout != newVal) {
-		setPreference("pingTimeout", value)
-		livePingTimeout = newVal
+                setPreference("pingTimeout", value)
+                livePingTimeout = newVal
                 NaaradViewModel.activeInstance?.abortSleeper()
             }
         }
-    val currentPingTimeout: Double                   // User setting (infrequently changed)
+    var currentPingTimeout: Double                   // User setting (infrequently changed)
         get() = parseHmsToSeconds(currentPingTimeoutStr)
+        set(value) {
+            val oldVal = livePingTimeout
+            livePingTimeout = value
+            if (oldVal != value) {
+                NaaradViewModel.activeInstance?.abortSleeper()
+            }
+        }
 
     // ----------------------------------------------------------------------
     var serverName: String

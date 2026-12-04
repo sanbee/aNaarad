@@ -202,6 +202,24 @@ class NaaradSocketRepository(
         }
     }
 
+    private fun extractNewHistoricalData(
+        nodeHistMessages: List<String>,
+        lastPlotTimeMs: Long): List<String> {
+        if (nodeHistMessages.isEmpty()) return emptyList()
+
+        if (lastPlotTimeMs <= 0L) return nodeHistMessages
+
+        val nh = nodeHistMessages.indexOfFirst { msg ->
+            parseTimestampFromMessage(msg) >= lastPlotTimeMs
+        }
+
+        return if (nh != -1) {
+            nodeHistMessages.subList(nh, nodeHistMessages.size)
+        } else {
+            emptyList()
+        }
+    }
+
     private fun naaradGetDataHistoryEngine(keys: IntArray, mySoc: Socket, publish: Boolean = true): ArrayList<ArrayList<String>>? {
         val messagesArray = ArrayList<ArrayList<String>>()
         for (k in keys) messagesArray.add(ArrayList())
@@ -230,7 +248,12 @@ class NaaradSocketRepository(
                 }
 
                 if (publish && messagesArray[i].isNotEmpty()) {
-                    _historyDataFlow.tryEmit(messagesArray[i])
+                    val lastT = getLastPlotTimeMs?.invoke(nodeid) ?: 0L
+                    val newHistory = extractNewHistoricalData(messagesArray[i], lastT)
+                    if (newHistory.isNotEmpty()) {
+			Log.d("naaradGetDataHistoryEngine", "Append ${newHistory.size} historical data")
+                        _historyDataFlow.tryEmit(ArrayList(newHistory))
+                    }
 
                     val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
                     if (lastValidMsg != null) {
@@ -349,15 +372,10 @@ class NaaradSocketRepository(
                             val lastT = getLastPlotTimeMs?.invoke(nodeid) ?: 0L
 
                             if (nodeHistMessages.isNotEmpty()) {
-                                if (lastT > 0L) {
-                                    val n = nodeHistMessages.indexOfFirst { msg ->
-                                        parseTimestampFromMessage(msg) > lastT
-                                    }
-                                    if (n != -1) {
-                                        _historyDataFlow.tryEmit(ArrayList(nodeHistMessages.subList(n, nodeHistMessages.size)))
-                                    }
-                                } else {
-                                    _historyDataFlow.tryEmit(nodeHistMessages)
+                                val newHistory = extractNewHistoricalData(nodeHistMessages, lastT)
+                                if (newHistory.isNotEmpty()) {
+				    Log.d("syncData", "Append ${newHistory.size} historical data")
+                                    _historyDataFlow.tryEmit(ArrayList(newHistory))
                                 }
                             }
                         }
