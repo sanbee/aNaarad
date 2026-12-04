@@ -269,3 +269,54 @@ Completed Work in Step 3
 Please test and review the app on your device/emulator. Whenever
 you're ready, let me know if I should proceed with Step 4:
 PlotViewModel & SensorsScreen Modernization.
+
+
+********************************************************************************************
+********************************************************************************************
+********************************************************************************************
+
+Step 4 of the Migration plan executed:
+-------------------------------------
+
+
+Step 4 of the migration plan is complete.
+
+Summary of Step 4
+
+1. Created PlotViewModel.kt:
+
+   Extends ViewModel and injects SettingsRepository and
+   NaaradSocketRepository.
+
+   Exposes PlotUiState StateFlow (plotUnit, themeMode, dynamicColor).
+
+   Manages temperature unit toggles, getLastPlotTimeMs, and background
+   socket flow observations.
+
+2. Registered in NaaradViewModelFactory (NaaradApp.kt):
+
+   Updated NaaradApp's factory to instantiate
+   PlotViewModel(settingsRepository, socketRepository).
+
+3. Refactored NaaradPlotFragment (NaaradPlotFragment.kt):
+
+   Instantiates PlotViewModel via app.viewModelFactory.
+
+   Collects plotViewModel.uiState via collectAsStateWithLifecycle().
+
+   Collects latestTelemetryFlow and historyDataFlow to render the Vico
+   chart reactively.
+
+4. Preserved Parameter Pattern:
+
+   Maintained all getter/setter patterns in  NaaradUtils.kt
+   (livePlotReSyncTimescale, currentPlotReSyncTimescaleStr,
+   currentPlotReSyncTimescale, livePlotTimerange,
+   currentPlotTimerangeStr, currentPlotTimerange, livePingTimeout,
+   currentPingTimeoutStr, currentPingTimeout, serverName, serverPort).
+
+5. Verification:
+
+   Built cleanly (:app:assembleDebug).
+
+   Deployed and verified on emulator-5554 and real physical device.

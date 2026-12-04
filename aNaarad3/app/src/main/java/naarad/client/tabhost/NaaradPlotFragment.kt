@@ -24,7 +24,10 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import naarad.client.tabhost.ui.PlotViewModel
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberBottom
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberStart
@@ -74,7 +77,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     private var apiLevel = 0
     var myApp: NaaradApp? = null
 
-    private val viewModel: NaaradViewModel by lazy { androidx.lifecycle.ViewModelProvider(requireActivity())[NaaradViewModel::class.java] }
+    private lateinit var plotViewModel: PlotViewModel
     private var nConnected = false
     var mMainActivityCallback: nPlotDataArrivalListener? = null
 
@@ -87,10 +90,6 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 
     private val modelProducer = CartesianChartModelProducer()
     private val baseTimestampState = mutableStateOf(System.currentTimeMillis().toDouble())
-
-    private val plotUnitState = mutableStateOf("C")
-    private var themeModeState by mutableIntStateOf(0)
-
 
     companion object {
         private var mRootView: View? = null
@@ -121,9 +120,13 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         @Suppress("DEPRECATION")
         setRetainInstance(true)
 
-        activity?.let { act ->
-            myApp = act.application as? NaaradApp
-        }
+        val app = requireActivity().application as NaaradApp
+        myApp = app
+
+        plotViewModel = ViewModelProvider(
+            this,
+            app.viewModelFactory
+        )[PlotViewModel::class.java]
 
         val rootView = if (!recreateView(mRootView)) {
             inflater.inflate(R.layout.activity_naarad_plot, container, false).also { mRootView = it }
@@ -137,109 +140,66 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
             throw ClassCastException("${activity} must implement mMainActivityCallback")
         }
 
-        plotUnitState.value = getPreference("plotUnit", "C") ?: "C"
         baseTimestampState.value = System.currentTimeMillis().toDouble()
 
         rootView.findViewById<ComposeView>(R.id.composeView).setContent {
             NaaradChartScreen()
         }
 
-        viewModel.onDataArrivalCallback = { json ->
-            publishJSON(json, force = false)
-        }
-        // viewModel.getLastPlotTimeMs = { nodeId ->
-        //     val map = NaaradUtils.nodeID2NdxMap
-        //     val seriesIndex = map[nodeId]
-        //     if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
-        //         val list = synchronized(nodeSeriesData[seriesIndex]) { nodeSeriesData[seriesIndex].toList() }
-        //         if (list.isNotEmpty()) (list.last().x + baseTimestampState.value).toLong() else 0L
-        //     } else {
-        //         0L
-        //     }
-        // }
-
-	// Memory and runtime optimized O(1) version.
-	viewModel.getLastPlotTimeMs = { nodeId ->
-	    val seriesIndex = NaaradUtils.nodeID2NdxMap[nodeId]
-	    if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
-		val series = nodeSeriesData[seriesIndex]
-		synchronized(series) {
-		    series.lastOrNull()?.let { lastPoint ->
-			(lastPoint.x + baseTimestampState.value).toLong()
-		    } ?: 0L
-		}
-	    } else {
-		0L
-	    }
-	}
-
-	// // Memory and runtime optimized O(K) version (zero allocations).
-	// viewModel.getLastPlotTimeMs = { keys: IntArray ->
-	//     var maxLastX = Double.NEGATIVE_INFINITY
-	//     var foundAny = false
-
-	//     for (i in keys.indices) {
-	// 	val seriesIndex = NaaradUtils.nodeID2NdxMap[keys[i]]
-	// 	if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
-	// 	    val series = nodeSeriesData[seriesIndex]
-	// 	    synchronized(series) {
-	// 		val lastPoint = series.lastOrNull()
-	// 		if (lastPoint != null && lastPoint.x > maxLastX) {
-	// 		    maxLastX = lastPoint.x
-	// 		    foundAny = true
-	// 		}
-	// 	    }
-	// 	}
-	//     }
-
-	//     if (foundAny) {
-	// 	(maxLastX + baseTimestampState.value).toLong()
-	//     } else {
-	// 	0L
-	//     }
-	// }
-
-
-
-        viewModel.publishJSONCallback = { message, force ->
-            activity?.runOnUiThread {
-                publishJSON(message, force = force)
+        plotViewModel.getLastPlotTimeMs = { nodeId ->
+            val seriesIndex = NaaradUtils.nodeID2NdxMap[nodeId]
+            if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
+                val series = nodeSeriesData[seriesIndex]
+                synchronized(series) {
+                    series.lastOrNull()?.let { lastPoint ->
+                        (lastPoint.x + baseTimestampState.value).toLong()
+                    } ?: 0L
+                }
+            } else {
+                0L
             }
         }
-        viewModel.publishJSONHistoryCallback = { jsonList, startIndex ->
-            activity?.runOnUiThread {
-                publishJSON(jsonList, startIndex = startIndex)
+
+        lifecycleScope.launch {
+            plotViewModel.latestTelemetryFlow.collect { message ->
+                activity?.runOnUiThread {
+                    publishJSON(message, force = false)
+                }
             }
         }
-        viewModel.updateChartCallback = {
-            activity?.runOnUiThread {
-                updateVicoChart()
+
+        lifecycleScope.launch {
+            plotViewModel.historyDataFlow.collect { jsonList ->
+                if (jsonList.isNotEmpty()) {
+                    activity?.runOnUiThread {
+                        publishJSON(ArrayList(jsonList), startIndex = 0)
+                    }
+                }
             }
         }
+
         nConnected = true
-        viewModel.apply {
-            startEngine()
-        }
+        plotViewModel.startEngine()
 
         return rootView
     }
 
     @Composable
     fun NaaradChartScreen() {
+        val uiState by plotViewModel.uiState.collectAsStateWithLifecycle()
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val isNightMode = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val isDark = when (themeModeState) {
+        val isDark = when (uiState.themeMode) {
             1 -> false
             2 -> true
             else -> isNightMode
         }
 
-
         val bgColor = if (isDark) Color(0xFF0F172A) else Color(0xFFF8FAFC)
         val textColor = if (isDark) Color.White else Color.Black
         val gridColor = if (isDark) Color.DarkGray else Color.LightGray
         
-        val unit by plotUnitState
+        val unit = uiState.plotUnit
 
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -344,9 +304,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
                             .rotate(-90f)
                             .background(Color(0xFFD6D7D7), shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
                             .clickable {
-                                val newUnit = if (unit == "C") "F" else "C"
-                                plotUnitState.value = newUnit
-                                setPreference("plotUnit", newUnit)
+                                plotViewModel.togglePlotUnit()
                                 updateVicoChart()
                             }
                             .padding(horizontal = 5.dp, vertical = 3.dp)
@@ -487,7 +445,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     //   flickering.
     //
     private fun updateVicoChart() {
-	val isFahrenheit = (plotUnitState.value == "F")
+	val isFahrenheit = (plotViewModel.uiState.value.plotUnit == "F")
 
 	lifecycleScope.launch(Dispatchers.Default) {
             // Quick thread-safe check to avoid launching an empty transaction
@@ -577,14 +535,28 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     //     }
     // }
 
-    // New function with bound checks and no search.
-    private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>) {
+    private fun getGlobalMaxX(): Double? {
+        var globalMaxX = Double.NEGATIVE_INFINITY
+        var foundAny = false
+        for (series in nodeSeriesData) {
+            synchronized(series) {
+                if (series.isNotEmpty()) {
+                    val lastX = series.last().x
+                    if (lastX > globalMaxX) {
+                        globalMaxX = lastX
+                        foundAny = true
+                    }
+                }
+            }
+        }
+        return if (foundAny) globalMaxX else null
+    }
+
+    private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>, minX: Double) {
 	synchronized(seriesList) {
             if (seriesList.isEmpty()) return
 
             val timerangeSec = NaaradUtils.livePlotTimerange
-            val minX = seriesList.last().x - (timerangeSec * 1000.0)
-
             var prunedCount = 0
             while (seriesList.isNotEmpty() && seriesList.first().x < minX) {
 		seriesList.removeAt(0)
@@ -592,7 +564,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
             }
 
             if (prunedCount > 0) {
-		val spanHours = (seriesList.last().x - seriesList.first().x) / 3600000.0
+		val spanHours = if (seriesList.isNotEmpty()) (seriesList.last().x - seriesList.first().x) / 3600000.0 else 0.0
 		Log.d("pruneOldData",
 		      "Pruned $prunedCount points, livePlotTimerange=${timerangeSec}s"+
 			  " (${timerangeSec/3600.0}h), pointsRemaining=${seriesList.size},"+
@@ -601,47 +573,25 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 	}
     }
 
-// // With binary search
-    
-// private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>) {
-//     synchronized(seriesList) {
-//         if (seriesList.isEmpty()) return
-
-//         val minX = seriesList.last().x - (NaaradUtils.livePlotTimerange * 1000.0)
-
-//         // 1. O(1) Fast Path: If the oldest point is already > minX, exit immediately
-//         if (seriesList.first().x > minX) return
-
-//         // 2. O(log N) Binary Search for the first element with x > minX
-//         // Returning -1 for (x <= minX) and 1 for (x > minX) never returns 0,
-//         // guaranteeing binarySearch returns -(insertionPoint + 1).
-//         val rawIdx = seriesList.binarySearch { point ->
-//             if (point.x <= minX) -1 else 1
-//         }
-//         val firstValidIdx = -(rawIdx + 1)
-
-//         // 3. Single bulk shift (System.arraycopy under the hood)
-//         if (firstValidIdx > 0) {
-//             seriesList.subList(0, firstValidIdx).clear()
-//         }
-//     }
-// }
-
     fun pruneAndRefreshChart() {
-        pruneOldData(nodeSeriesData[0])
-        pruneOldData(nodeSeriesData[1])
+        val globalMaxX = getGlobalMaxX()
+        if (globalMaxX != null) {
+            val minX = globalMaxX - (NaaradUtils.livePlotTimerange * 1000.0)
+            for (series in nodeSeriesData) {
+                pruneOldData(series, minX)
+            }
+        }
         updateVicoChart()
     }
     
     fun stopDataSource() {
-        viewModel.finish()
+        plotViewModel.finish()
     }
 
 
     override fun onResume() {
         super.onResume()
         activeInstance = this
-        themeModeState = getPreference("themeMode", 0)
     }
 
     override fun onDestroyView() {
@@ -665,7 +615,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 		val msg="Device woke up or time changed ($action) - unblocking sleeper"
                 Log.d("NaaradPlotFragment", msg)
                 NaaradUtils.toast(msg, Gravity.BOTTOM)
-                viewModel.onScreenWake()
+                plotViewModel.onScreenWake()
             }
         }
     }
@@ -749,8 +699,12 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         }
 
         if (updated) {
-            for (series in nodeSeriesData) {
-                pruneOldData(series)
+            val globalMaxX = getGlobalMaxX()
+            if (globalMaxX != null) {
+                val minX = globalMaxX - (NaaradUtils.livePlotTimerange * 1000.0)
+                for (series in nodeSeriesData) {
+                    pruneOldData(series, minX)
+                }
             }
         }
     }

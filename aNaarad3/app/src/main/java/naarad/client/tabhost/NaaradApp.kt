@@ -96,6 +96,9 @@ class NaaradApp : Application() {
                     modelClass.isAssignableFrom(ControlViewModel::class.java) -> {
                         ControlViewModel(settingsRepository, socketRepository) as T
                     }
+                    modelClass.isAssignableFrom(naarad.client.tabhost.ui.PlotViewModel::class.java) -> {
+                        naarad.client.tabhost.ui.PlotViewModel(settingsRepository, socketRepository) as T
+                    }
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
             }
