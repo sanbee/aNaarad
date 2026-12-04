@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -179,6 +180,7 @@ fun ControlScreen(
                 val isLampOn = uiState.lampStates.getOrNull(i) == true
                 val isHighlighted = highlightedBulbIndex == i
                 val pos = uiState.bulbPositions.getOrNull(i) ?: Offset.Zero
+                val currentBulbPos by rememberUpdatedState(pos)
                 val drawableRes = if (isLampOn) R.drawable.lamp_on else R.drawable.lamp_off
 
                 Box(
@@ -199,8 +201,8 @@ fun ControlScreen(
                             var currentY = 0f
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
-                                    currentX = uiState.bulbPositions.getOrNull(i)?.x ?: 0f
-                                    currentY = uiState.bulbPositions.getOrNull(i)?.y ?: 0f
+                                    currentX = currentBulbPos.x
+                                    currentY = currentBulbPos.y
                                     highlightedBulbIndex = i
                                     onLongPress()
                                     onDragStart()
@@ -251,6 +253,7 @@ fun ControlScreen(
 
                 val isHighlighted = highlightedBubbleIndex == idx
                 val pos = uiState.bubblePositions.getOrNull(idx) ?: Offset.Zero
+                val currentBubblePos by rememberUpdatedState(pos)
 
                 Box(
                     modifier = Modifier
@@ -274,8 +277,8 @@ fun ControlScreen(
                             var currentY = 0f
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
-                                    currentX = uiState.bubblePositions.getOrNull(idx)?.x ?: 0f
-                                    currentY = uiState.bubblePositions.getOrNull(idx)?.y ?: 0f
+                                    currentX = currentBubblePos.x
+                                    currentY = currentBubblePos.y
                                     highlightedBubbleIndex = idx
                                     onLongPress()
                                     onDragStart()
