@@ -661,12 +661,65 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 	return Triple(timestamp, temp, nodeId)
     }
 
+    // private fun publishJSON(jsonList: ArrayList<String>, startIndex: Int) {
+    //     val map = NaaradUtils.nodeID2NdxMap
+    // 	val mapCount = map?.size ?: 0
+    //     var updated = false
+    // 	var lastY=-1.0
+	
+    //     for (i in startIndex until jsonList.size) {
+    //         val message = jsonList[i]
+    //         if (!message.contains("{")) continue
+    //         val jsonStart = message.indexOf('{')
+    //         val jsonEnd = message.lastIndexOf('}')
+    //         if (jsonStart < 0 || jsonEnd <= jsonStart) continue
+
+    //         try {
+    //             val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
+    // 		var (timestamp, temp, nodeid) = parseReading(json) ?: continue
+
+    // 		if (temp !=  lastY) {
+    //                 val sIndex = map[nodeid]
+    // 		    lastY=temp
+    //                 if (sIndex != null && sIndex in 0..mapCount) {
+    // 			val relativeX = timestamp - baseTimestampState.value
+    // 			// Vico throws 'The x values are too precise' if they exceed 4 decimal places of precision.
+    // 			// By forcing relativeX to a whole number, we guarantee no decimal issues during GCD.
+    // 			val roundedRelativeX = kotlin.math.round(relativeX)
+    // 			val point = TelemetryDataPoint(roundedRelativeX, temp)
+    // 			synchronized(nodeSeriesData[sIndex]) {
+    //                         nodeSeriesData[sIndex].add(point)
+    // 			}
+    // 			updated = true
+    // 		    }
+    //             }
+    //         } catch (e: Exception) {
+    //             Log.d("NaaradPlotFragment", "Error parsing JSON: ${e.message}")
+    //         }
+    //     }
+
+    //     if (updated) {
+    //         val globalMaxX = getGlobalMaxX()
+    //         if (globalMaxX != null) {
+    //             val minX = globalMaxX - (NaaradUtils.livePlotTimerange * 1000.0)
+    //             for (series in nodeSeriesData) {
+    //                 pruneOldData(series, minX)
+    //             }
+    //         }
+    //     }
+    // }
+
+    // Track the last retained (timestampMs, tempC) per series index
+    private val lastRetainedBySeries = arrayOfNulls<TelemetryDataPoint>(2)
+
+    // Ignore tiny 1-LSB sensor jitter smaller than 0.1 degC unless resync timer expires
+    private val MIN_TEMP_DELTA = 0.09
+
     private fun publishJSON(jsonList: ArrayList<String>, startIndex: Int) {
         val map = NaaradUtils.nodeID2NdxMap
-	val mapCount = map?.size ?: 0
+        val resyncIntervalMs = NaaradUtils.livePlotReSyncTimescale * 1000.0
         var updated = false
-	var lastY=-1.0
-	
+
         for (i in startIndex until jsonList.size) {
             val message = jsonList[i]
             if (!message.contains("{")) continue
@@ -676,22 +729,26 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 
             try {
                 val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
-		var (timestamp, temp, nodeid) = parseReading(json) ?: continue
+                val (timestamp, temp, nodeid) = parseReading(json) ?: continue
 
-		if (temp !=  lastY) {
-                    val sIndex = map[nodeid]
-		    lastY=temp
-                    if (sIndex != null && sIndex in 0..mapCount) {
-			val relativeX = timestamp - baseTimestampState.value
-			// Vico throws 'The x values are too precise' if they exceed 4 decimal places of precision.
-			// By forcing relativeX to a whole number, we guarantee no decimal issues during GCD.
-			val roundedRelativeX = kotlin.math.round(relativeX)
-			val point = TelemetryDataPoint(roundedRelativeX, temp)
-			synchronized(nodeSeriesData[sIndex]) {
-                            nodeSeriesData[sIndex].add(point)
-			}
-			updated = true
-		    }
+                val sIndex = map?.get(nodeid) ?: continue
+                if (sIndex !in nodeSeriesData.indices) continue
+
+                val prev = lastRetainedBySeries[sIndex]
+                val tempChanged = (prev == null || kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA)
+                val resyncExpired = (prev != null && (timestamp - prev.x) >= resyncIntervalMs)
+
+                if (tempChanged || resyncExpired) {
+                    lastRetainedBySeries[sIndex] = TelemetryDataPoint(timestamp, temp)
+
+                    val relativeX = timestamp - baseTimestampState.value
+                    val roundedRelativeX = kotlin.math.round(relativeX)
+                    val point = TelemetryDataPoint(roundedRelativeX, temp)
+
+                    synchronized(nodeSeriesData[sIndex]) {
+                        nodeSeriesData[sIndex].add(point)
+                    }
+                    updated = true
                 }
             } catch (e: Exception) {
                 Log.d("NaaradPlotFragment", "Error parsing JSON: ${e.message}")
@@ -699,15 +756,86 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
         }
 
         if (updated) {
-            val globalMaxX = getGlobalMaxX()
-            if (globalMaxX != null) {
-                val minX = globalMaxX - (NaaradUtils.livePlotTimerange * 1000.0)
+            val timerangeMs = NaaradUtils.livePlotTimerange * 1000.0
+            var latestX = Double.NEGATIVE_INFINITY
+            for (series in nodeSeriesData) {
+                synchronized(series) {
+                    if (series.isNotEmpty() && series.last().x > latestX) {
+                        latestX = series.last().x
+                    }
+                }
+            }
+            if (latestX > Double.NEGATIVE_INFINITY) {
+                val minX = latestX - timerangeMs
                 for (series in nodeSeriesData) {
                     pruneOldData(series, minX)
                 }
             }
         }
     }
+
+
+    // private fun publishJSON(jsonList: ArrayList<String>, startIndex: Int) {
+    //     val map = NaaradUtils.nodeID2NdxMap
+    //     val mapCount = map?.size ?: 0
+    //     val resyncIntervalMs = NaaradUtils.livePlotReSyncTimescale * 1000.0
+    //     var updated = false
+
+    //     for (i in startIndex until jsonList.size) {
+    //         val message = jsonList[i]
+    //         if (!message.contains("{")) continue
+    //         val jsonStart = message.indexOf('{')
+    //         val jsonEnd = message.lastIndexOf('}')
+    //         if (jsonStart < 0 || jsonEnd <= jsonStart) continue
+
+    //         try {
+    //             val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
+    //             val (timestamp, temp, nodeid) = parseReading(json) ?: continue
+
+    //             val sIndex = map?.get(nodeid) ?: continue
+    //             if (sIndex !in nodeSeriesData.indices) continue
+
+    //             val prev = lastRetainedBySeries[sIndex]
+    //             val tempChanged = (prev == null || temp != prev.y)
+    //             val resyncExpired = (prev != null && (timestamp - prev.x) >= resyncIntervalMs)
+
+    //             if (tempChanged || resyncExpired) {
+    //                 lastRetainedBySeries[sIndex] = TelemetryDataPoint(timestamp, temp)
+
+    //                 val relativeX = timestamp - baseTimestampState.value
+    //                 val roundedRelativeX = kotlin.math.round(relativeX)
+    //                 val point = TelemetryDataPoint(roundedRelativeX, temp)
+
+    //                 synchronized(nodeSeriesData[sIndex]) {
+    //                     nodeSeriesData[sIndex].add(point)
+    //                 }
+    //                 updated = true
+    //             }
+    //         } catch (e: Exception) {
+    //             Log.d("NaaradPlotFragment", "Error parsing JSON: ${e.message}")
+    //         }
+    //     }
+
+    //     if (updated) {
+    //         val timerangeMs = NaaradUtils.livePlotTimerange * 1000.0
+    //         var latestX = Double.NEGATIVE_INFINITY
+    //         for (series in nodeSeriesData) {
+    //             synchronized(series) {
+    //                 if (series.isNotEmpty() && series.last().x > latestX) {
+    //                     latestX = series.last().x
+    //                 }
+    //             }
+    //         }
+    //         if (latestX > Double.NEGATIVE_INFINITY) {
+    //             val minX = latestX - timerangeMs
+    //             for (series in nodeSeriesData) {
+    //                 pruneOldData(series, minX)
+    //             }
+    //         }
+    //     }
+    // }
+
+
 
     private fun publishJSON(message: String, force: Boolean = false) {
         publishJSON(arrayListOf(message), 0)
