@@ -173,6 +173,22 @@ object NaaradUtils {
     //
     //---------------------------------------------------------------------------------------------
     //
+    fun getJSONStr(message: String) : String?
+    {
+	var jsonStr : String? = null
+        if (message.contains("{")) {
+            val jsonStart = message.indexOf('{')
+            val jsonEnd = message.lastIndexOf('}')
+            if (jsonStart >= 0 && jsonEnd > jsonStart)
+	    {
+		jsonStr = message.substring(jsonStart, jsonEnd + 1)
+	    }
+	}
+	return jsonStr
+    }
+    //
+    //---------------------------------------------------------------------------------------------
+    //
     // Parses a time input string in DHMS format (e.g., "1d2h33m21s",
     // "1h30m20s", "2.1d", "1.5h", "10m", "45s", "120") and returns
     // the total time in seconds as a Double.

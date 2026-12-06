@@ -722,13 +722,18 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 
         for (i in startIndex until jsonList.size) {
             val message = jsonList[i]
-            if (!message.contains("{")) continue
-            val jsonStart = message.indexOf('{')
-            val jsonEnd = message.lastIndexOf('}')
-            if (jsonStart < 0 || jsonEnd <= jsonStart) continue
+	    var jsonStr = NaaradUtils.getJSONStr(message) ?: run {
+		Log.d("publishJSON", "$message is not a JSON string")
+		break;
+	    }
+            // if (!message.contains("{")) continue
+            // val jsonStart = message.indexOf('{')
+            // val jsonEnd = message.lastIndexOf('}')
+            // if (jsonStart < 0 || jsonEnd <= jsonStart) continue
 
             try {
-                val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
+                //val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
+		val json = JSONObject(jsonStr)
                 val (timestamp, temp, nodeid) = parseReading(json) ?: continue
 
                 val sIndex = map?.get(nodeid) ?: continue
@@ -834,7 +839,6 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     //         }
     //     }
     // }
-
 
 
     private fun publishJSON(message: String, force: Boolean = false) {
