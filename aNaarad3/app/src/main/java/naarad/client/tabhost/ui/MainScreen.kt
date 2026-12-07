@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
@@ -106,62 +107,70 @@ fun MainScreen(
                     "⚙️" to "Settings"
                 )
 
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(38.dp)
                         .background(if (isDark) Color(0xFF0F172A) else Color(0xFFF8FAFC)),
-                    verticalAlignment = Alignment.CenterVertically
+                    contentAlignment = Alignment.Center
                 ) {
-                    tabTitles.forEachIndexed { index, (icon, label) ->
-                        val isSelected = pagerState.currentPage == index
-                        val isSensorsTab = (index == 1)
-                        val activeColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                        val textColor = if (isSensorsTab && mainUiState.isSensorsBlinking) {
-                            Color.Green
-                        } else if (isSelected) {
-                            activeColor
-                        } else {
-                            activeColor.copy(alpha = 0.5f)
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(index)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = icon,
-                                    fontSize = 11.sp,
-                                    lineHeight = 11.sp
-                                )
-                                Text(
-                                    text = label,
-                                    color = textColor,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    lineHeight = 10.sp
-                                )
+                    Row(
+                        modifier = Modifier
+                            .width(250.dp)
+                            .fillMaxHeight(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        tabTitles.forEachIndexed { index, (icon, label) ->
+                            val isSelected = pagerState.currentPage == index
+                            val isSensorsTab = (index == 1)
+                            val activeColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+                            val textColor = if (isSensorsTab && mainUiState.isSensorsBlinking) {
+                                Color.Green
+                            } else if (isSelected) {
+                                activeColor
+                            } else {
+                                activeColor.copy(alpha = 0.5f)
                             }
 
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .height(3.dp)
-                                        .background(Color(0xFF06B6D4))
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable {
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(index)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = icon,
+                                        fontSize = 11.sp,
+                                        lineHeight = 11.sp
+                                    )
+                                    Text(
+                                        text = label,
+                                        color = textColor,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        lineHeight = 10.sp
+                                    )
+                                }
+
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .height(2.dp)
+                                            .background(Color(0xFF06B6D4))
+                                    )
+                                }
                             }
                         }
                     }

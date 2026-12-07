@@ -178,7 +178,7 @@ fun SensorsScreen(
                 // Clickable Y-axis label vertically on the immediate left
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 0.dp, vertical = 1.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
                             layout(placeable.height, placeable.width) {
@@ -189,20 +189,29 @@ fun SensorsScreen(
                             }
                         }
                         .rotate(-90f)
-                        .background(Color(0xFFD6D7D7), shape = RoundedCornerShape(3.dp))
+                        .background(Color(0xFF334155), shape = RoundedCornerShape(6.dp))
                         .clickable {
                             plotViewModel.togglePlotUnit()
-                        }
-                        .padding(horizontal = 0.dp, vertical = 0.dp)
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Temperature ($unit)",
-                        color = Color.Black,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-			    .align(Alignment.Center)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Text(
+                        //     text = "‹",
+                        //     color = Color.White,
+                        //     fontSize = 12.sp,
+                        //     fontWeight = FontWeight.Bold
+                        // )
+                        Text(
+                            text = "Temperature ($unit)",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 CartesianChartHost(
