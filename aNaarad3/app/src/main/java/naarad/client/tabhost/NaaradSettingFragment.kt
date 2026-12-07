@@ -28,8 +28,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -53,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
@@ -207,7 +211,9 @@ fun SettingsScreen(
     var wakeControl by remember(uiState.wakeControl) { mutableStateOf(uiState.wakeControl) }
 
     val keyboardController = LocalSoftwareKeyboardController.current
+    val configuration = LocalConfiguration.current
     val isAndroid12Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val extraScrollSpace = (configuration.screenHeightDp / 2).dp
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -216,6 +222,7 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -464,6 +471,9 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
+
+            // Bottom spacer providing extra scroll range so any item can be scrolled to the top
+            Spacer(modifier = Modifier.height(extraScrollSpace))
         }
     }
 }
