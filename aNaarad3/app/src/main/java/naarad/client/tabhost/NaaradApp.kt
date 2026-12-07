@@ -90,6 +90,9 @@ class NaaradApp : Application() {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return when {
+                    modelClass.isAssignableFrom(naarad.client.tabhost.ui.MainViewModel::class.java) -> {
+                        naarad.client.tabhost.ui.MainViewModel(settingsRepository, socketRepository) as T
+                    }
                     modelClass.isAssignableFrom(SettingsViewModel::class.java) -> {
                         SettingsViewModel(settingsRepository) as T
                     }

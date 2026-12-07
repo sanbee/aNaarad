@@ -78,7 +78,6 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString("pingTimeout", value).apply()
             NaaradUtils.currentPingTimeoutStr = value
             _pingTimeoutFlow.value = value
-            naarad.client.tabhost.NaaradViewModel.activeInstance?.abortSleeper()
         }
     }
 
@@ -88,7 +87,6 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString("plotTimerange", value).apply()
             NaaradUtils.currentPlotTimerangeStr = value
             _plotTimerangeFlow.value = value
-            naarad.client.tabhost.NaaradPlotFragment.activeInstance?.pruneAndRefreshChart()
         }
     }
 

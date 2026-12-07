@@ -67,6 +67,13 @@ class ControlViewModel(
             }
         }
         viewModelScope.launch {
+            socketRepository.historyDataFlow.collect { historyList ->
+                for (jsonStr in historyList) {
+                    setSensorValues(jsonStr)
+                }
+            }
+        }
+        viewModelScope.launch {
             settingsRepository.themeModeFlow.collect { mode ->
                 _uiState.update { it.copy(themeMode = mode) }
             }
@@ -118,14 +125,16 @@ class ControlViewModel(
     fun setSensorValues(jsonStr: String) {
         lastJsonData = jsonStr
         try {
-            val json = JSONObject(jsonStr)
-            val temp = json.getDouble("degc").toFloat()
-            val nodeId = json.getInt("node_id")
-            val unit = settingsRepository.getPreference("bubbleUnit$nodeId", "C")
-            _uiState.update { current ->
-                val newMap = current.sensorValues.toMutableMap()
-                newMap[nodeId] = Pair(temp, unit)
-                current.copy(sensorValues = newMap)
+            NaaradUtils.getJSONStr(jsonStr)?.let { cleanJson ->
+                val json = JSONObject(cleanJson)
+                val temp = json.getDouble("degc").toFloat()
+                val nodeId = json.getInt("node_id")
+                val unit = settingsRepository.getPreference("bubbleUnit$nodeId", "C")
+                _uiState.update { current ->
+                    val newMap = current.sensorValues.toMutableMap()
+                    newMap[nodeId] = Pair(temp, unit)
+                    current.copy(sensorValues = newMap)
+                }
             }
         } catch (e: Exception) {
             Log.d("ControlViewModel", "setSensorValues error: " + e.message)

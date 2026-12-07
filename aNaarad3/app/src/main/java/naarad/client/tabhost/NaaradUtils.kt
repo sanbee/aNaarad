@@ -77,7 +77,7 @@ object NaaradUtils {
             if (livePlotTimerange != newVal) {
                 setPreference("plotTimerange", value)
                 livePlotTimerange = newVal
-                NaaradViewModel.activeInstance?.abortSleeper()
+                (MainActivity.activeInstance?.application as? NaaradApp)?.socketRepository?.abortSleeper()
             }
         }
     var currentPlotTimerange: Double             // User setting (infrequently changed)
@@ -98,7 +98,7 @@ object NaaradUtils {
             if (livePingTimeout != newVal) {
                 setPreference("pingTimeout", value)
                 livePingTimeout = newVal
-                NaaradViewModel.activeInstance?.abortSleeper()
+                (MainActivity.activeInstance?.application as? NaaradApp)?.socketRepository?.abortSleeper()
             }
         }
     var currentPingTimeout: Double                   // User setting (infrequently changed)
@@ -107,7 +107,7 @@ object NaaradUtils {
             val oldVal = livePingTimeout
             livePingTimeout = value
             if (oldVal != value) {
-                NaaradViewModel.activeInstance?.abortSleeper()
+                (MainActivity.activeInstance?.application as? NaaradApp)?.socketRepository?.abortSleeper()
             }
         }
 
@@ -131,7 +131,7 @@ object NaaradUtils {
     //---------------------------------------------------------------------------------------------
     //
     inline fun <reified T> setPreference(name: String?, value: T) {
-        val prefsToUse = prefs ?: NaaradAbstractFragment.mActivity?.getSharedPreferences("nSettings", Context.MODE_PRIVATE) ?: return
+        val prefsToUse = prefs ?: MainActivity.activeInstance?.getSharedPreferences("nSettings", Context.MODE_PRIVATE) ?: return
         val editor = prefsToUse.edit()
 
         when (value) {
@@ -147,7 +147,7 @@ object NaaradUtils {
     }
 
     inline fun <reified T> getPreference(name: String?, defValue: T): T {
-        val prefsToUse = prefs ?: NaaradAbstractFragment.mActivity?.getSharedPreferences("nSettings", Context.MODE_PRIVATE) ?: return defValue
+        val prefsToUse = prefs ?: MainActivity.activeInstance?.getSharedPreferences("nSettings", Context.MODE_PRIVATE) ?: return defValue
 
         val result: Any? = when (T::class) {
             String::class -> prefsToUse.getString(name, defValue as? String)
@@ -308,7 +308,7 @@ object NaaradUtils {
     //---------------------------------------------------------------------------------------------
     //
     fun toast(msg: String?, gravity: Int) {
-        val ctx = NaaradAbstractFragment.mActivity ?: return
+        val ctx = MainActivity.activeInstance ?: return
         val mToast: Toast = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT)
         mToast.setGravity(gravity, 0, 0)
         mToast.show()
@@ -322,7 +322,7 @@ object NaaradUtils {
                 toast(thisText, thisGravity)
             }
         }
-        NaaradAbstractFragment.mActivity?.runOnUiThread(ToastOnUIThread(msg, gravity))
+        MainActivity.activeInstance?.runOnUiThread(ToastOnUIThread(msg, gravity))
     }
     // //
     // //---------------------------------------------------------------------------------------------
@@ -339,7 +339,7 @@ object NaaradUtils {
     //
     val isWifiConnected: Boolean
         get() {
-            val ctx = NaaradAbstractFragment.mActivity ?: return false
+            val ctx = MainActivity.activeInstance ?: return false
             val connManager = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
 
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
