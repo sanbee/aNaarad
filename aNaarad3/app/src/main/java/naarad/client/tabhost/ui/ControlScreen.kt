@@ -15,20 +15,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package naarad.client.tabhost
+package naarad.client.tabhost.ui
 
-import android.os.Bundle
-import android.util.Log
-import android.view.Gravity
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,97 +48,15 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sanbee.anaarad.R
-import naarad.client.tabhost.theme.NaaradTheme
+import naarad.client.tabhost.ControlUiState
 import kotlin.math.roundToInt
-
-const val SENSOR_VALUE_COLOR = "black"
-const val SENSOR_VALUE_FONT_SIZE = 11f
-
-class NaaradControlFragment : NaaradAbstractFragment() {
-    private lateinit var controlViewModel: ControlViewModel
-    var myApp: NaaradApp? = null
-
-    fun setSensorValues(jsonStr: String): TextView? {
-        if (::controlViewModel.isInitialized) {
-            controlViewModel.setSensorValues(jsonStr)
-        }
-        return null
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        val app = requireActivity().application as NaaradApp
-        myApp = app
-
-        controlViewModel = ViewModelProvider(
-            this,
-            app.viewModelFactory
-        )[ControlViewModel::class.java]
-
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                val uiState by controlViewModel.uiState.collectAsStateWithLifecycle()
-
-                val systemDark = isSystemInDarkTheme()
-                val isDark = when (uiState.themeMode) {
-                    1 -> false
-                    2 -> true
-                    else -> systemDark
-                }
-
-                NaaradTheme(
-                    darkTheme = isDark,
-                    dynamicColor = uiState.dynamicColor
-                ) {
-                    ControlScreen(
-                        uiState = uiState,
-                        onLampToggle = { index -> controlViewModel.toggleLamp(index) },
-                        onBubbleUnitToggle = { nodeid -> controlViewModel.toggleBubbleUnit(nodeid) },
-                        onBulbPositionChanged = { index, newPos -> controlViewModel.updateBulbPosition(index, newPos) },
-                        onBubblePositionChanged = { index, newPos -> controlViewModel.updateBubblePosition(index, newPos) },
-                        onDragStart = { myApp?.swipeState = false },
-                        onDragEnd = { myApp?.swipeState = true },
-                        onLongPress = { toast("DnD activated", Gravity.TOP or Gravity.RIGHT) }
-                    )
-                }
-            }
-        }
-    }
-
-    fun resetBulbHighlight(tag: Int) {}
-    fun moveIconAndTextTogether(v: View, x: Int, y: Int, w: Int, h: Int) {}
-    fun saveSingleViewPosition(v: View, rawX: Int, rawY: Int) {}
-
-    override fun onResume() {
-        super.onResume()
-        controlViewModel.lastJsonData?.let { json -> setSensorValues(json) }
-        Log.d("NCF::onResume", "From NCF::onResume")
-    }
-
-    companion object {
-        fun newInstance(sampleText: String?): NaaradControlFragment {
-            val f = NaaradControlFragment()
-            val b = Bundle()
-            b.putString("bString", sampleText)
-            f.arguments = b
-            return f
-        }
-    }
-}
 
 @Composable
 fun ControlScreen(

@@ -15,16 +15,9 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package naarad.client.tabhost
+package naarad.client.tabhost.ui
 
-import android.content.res.Configuration
 import android.os.Build
-import android.os.Bundle
-import android.view.Gravity
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,138 +48,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import naarad.client.tabhost.data.SettingsRepository
-import naarad.client.tabhost.theme.NaaradTheme
-import naarad.client.tabhost.ui.SettingsUiState
-import naarad.client.tabhost.ui.SettingsViewModel
-
-class NaaradSettingFragment : NaaradAbstractFragment() {
-    var myApp: NaaradApp? = null
-    private var wifiTurnedOnByMe = false
-
-    private fun handleWifiControl(isChecked: Boolean) {
-        if (isChecked) {
-            if (!isWifiConnected) {
-                wifiTurnedOnByMe = true
-                myApp?.setWifiState(true)
-                toast("Turning wifi on...", Gravity.BOTTOM)
-            }
-        } else {
-            if (isWifiConnected && wifiTurnedOnByMe) {
-                myApp?.setWifiState(false)
-            }
-            toast("Turning wifi off...", Gravity.BOTTOM)
-        }
-    }
-
-    private fun handleWakeLock(isChecked: Boolean) {
-        if (isWifiConnected) {
-            if (isChecked) {
-                if (myApp?.myWakeLock?.isHeld == false) myApp?.myWakeLock?.acquire()
-                if (myApp?.myWifiLock?.isHeld == false) myApp?.myWifiLock?.acquire()
-                toast("Wake and Wifi locks set.", Gravity.BOTTOM)
-            } else {
-                if (myApp?.myWakeLock?.isHeld == true) myApp?.myWakeLock?.release()
-                if (myApp?.myWifiLock?.isHeld == true) myApp?.myWifiLock?.release()
-            }
-        } else {
-            toast("Wifi not connected.\nWake and Wifi locks not set.", Gravity.BOTTOM)
-        }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        var giveMsg = false
-        if (myApp?.myWakeLock?.isHeld == true) {
-            myApp?.myWakeLock?.release()
-            giveMsg = true
-        }
-        if (myApp?.myWifiLock?.isHeld == true) {
-            myApp?.myWifiLock?.release()
-            giveMsg = true
-        }
-        if (giveMsg) toast("Wake and Wifi locks released.", Gravity.BOTTOM)
-
-        if (wifiTurnedOnByMe) {
-            myApp?.setWifiState(false)
-            toast("Turning off wifi...", Gravity.BOTTOM)
-        }
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        val app = requireActivity().application as NaaradApp
-        myApp = app
-        app.makeLocks()
-
-        val settingsViewModel = ViewModelProvider(
-            this,
-            app.viewModelFactory
-        )[SettingsViewModel::class.java]
-
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-
-                val systemDark = isSystemInDarkTheme()
-                val isDark = when (uiState.themeMode) {
-                    1 -> false
-                    2 -> true
-                    else -> systemDark
-                }
-
-                NaaradTheme(
-                    darkTheme = isDark,
-                    dynamicColor = uiState.dynamicColor
-                ) {
-                    SettingsScreen(
-                        uiState = uiState,
-                        onThemeModeChanged = { mode -> settingsViewModel.updateThemeMode(mode) },
-                        onDynamicColorChanged = { enabled -> settingsViewModel.updateDynamicColor(enabled) },
-                        onServerNameChanged = { name -> settingsViewModel.updateServerName(name) },
-                        onServerPortChanged = { portStr -> settingsViewModel.updateServerPort(portStr) },
-                        onPingTimeoutChanged = { value -> settingsViewModel.updatePingTimeout(value) },
-                        onPlotTimerangeChanged = { value -> settingsViewModel.updatePlotTimerange(value) },
-                        onReSyncTimescaleChanged = { value -> settingsViewModel.updateReSyncTimescale(value) },
-                        onWifiControlChanged = { enabled -> settingsViewModel.updateWifiControl(enabled) },
-                        onWakeControlChanged = { enabled -> settingsViewModel.updateWakeControl(enabled) },
-                        onSaveSettings = { name, portStr, pingTO, plotRange, reSyncScale, wifiOn, wakeOn ->
-                            settingsViewModel.saveSettings(name, portStr, pingTO, plotRange, reSyncScale, wifiOn, wakeOn)
-                            handleWifiControl(wifiOn)
-                            handleWakeLock(wakeOn)
-                            toast("Settings saved: $name:$portStr", Gravity.BOTTOM)
-                        }
-                    )
-                }
-            }
-        }
-    }
-
-    companion object {
-        fun newInstanceNSF(sampleText: String?): NaaradSettingFragment {
-            val f = NaaradSettingFragment()
-            val b = Bundle()
-            b.putString("bString", sampleText)
-            f.arguments = b
-            return f
-        }
-    }
-}
+import naarad.client.tabhost.NaaradUtils
 
 @Composable
 fun SettingsScreen(
@@ -227,13 +95,6 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "Naarad Settings",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
             // Helper function to check if input is a complete time unit string (ends with d, h, m, or s)
             fun isCompleteDhmsString(input: String): Boolean {
                 val trimmed = input.trim()
@@ -475,41 +336,5 @@ fun SettingsScreen(
             // Bottom spacer providing extra scroll range so any item can be scrolled to the top
             Spacer(modifier = Modifier.height(extraScrollSpace))
         }
-    }
-}
-
-@Preview(name = "Settings Screen - Light Mode", showBackground = true)
-@Composable
-fun SettingsScreenLightPreview() {
-    NaaradTheme(darkTheme = false, dynamicColor = false) {
-        SettingsScreen(
-            uiState = SettingsUiState(
-                serverName = "192.168.0.126",
-                serverPort = "1234",
-                pingTimeout = "1m",
-                plotTimerange = "2d",
-                reSyncTimescale = "30m",
-                wifiControl = true,
-                wakeControl = false
-            )
-        )
-    }
-}
-
-@Preview(name = "Settings Screen - Dark Mode", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
-@Composable
-fun SettingsScreenDarkPreview() {
-    NaaradTheme(darkTheme = true, dynamicColor = false) {
-        SettingsScreen(
-            uiState = SettingsUiState(
-                serverName = "192.168.0.126",
-                serverPort = "1234",
-                pingTimeout = "1m",
-                plotTimerange = "2d",
-                reSyncTimescale = "30m",
-                wifiControl = true,
-                wakeControl = false
-            )
-        )
     }
 }

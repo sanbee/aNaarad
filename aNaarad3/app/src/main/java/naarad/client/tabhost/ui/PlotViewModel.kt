@@ -17,15 +17,24 @@
 
 package naarad.client.tabhost.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.core.cartesian.data.lineSeries
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import naarad.client.tabhost.NaaradUtils
 import naarad.client.tabhost.data.NaaradSocketRepository
 import naarad.client.tabhost.data.SettingsRepository
+import org.json.JSONObject
+import java.util.Collections
+
+data class TelemetryDataPoint(val x: Double, val y: Double)
 
 data class PlotUiState(
     val plotUnit: String = "C",
@@ -41,6 +50,17 @@ class PlotViewModel(
     private val _uiState = MutableStateFlow(PlotUiState())
     val uiState: StateFlow<PlotUiState> = _uiState.asStateFlow()
 
+    val modelProducer = CartesianChartModelProducer()
+    val baseTimestamp = System.currentTimeMillis().toDouble()
+
+    val nodeSeriesData = arrayOf(
+        Collections.synchronizedList(ArrayList<TelemetryDataPoint>()),
+        Collections.synchronizedList(ArrayList<TelemetryDataPoint>())
+    )
+
+    private val lastRetainedBySeries = arrayOfNulls<TelemetryDataPoint>(2)
+    private val MIN_TEMP_DELTA = 0.1
+
     init {
         val initialUnit = settingsRepository.getPreference("plotUnit", "C")
         val initialTheme = settingsRepository.themeModeFlow.value
@@ -54,6 +74,20 @@ class PlotViewModel(
             )
         }
 
+        socketRepository.getLastPlotTimeMs = { nodeId ->
+            val seriesIndex = NaaradUtils.nodeID2NdxMap[nodeId]
+            if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
+                val series = nodeSeriesData[seriesIndex]
+                synchronized(series) {
+                    series.lastOrNull()?.let { lastPoint ->
+                        (lastPoint.x + baseTimestamp).toLong()
+                    } ?: 0L
+                }
+            } else {
+                0L
+            }
+        }
+
         viewModelScope.launch {
             settingsRepository.themeModeFlow.collect { mode ->
                 _uiState.update { it.copy(themeMode = mode) }
@@ -64,21 +98,164 @@ class PlotViewModel(
                 _uiState.update { it.copy(dynamicColor = enabled) }
             }
         }
-    }
 
-    var getLastPlotTimeMs: ((Int) -> Long)? = null
-        set(value) {
-            field = value
-            socketRepository.getLastPlotTimeMs = value
+        viewModelScope.launch {
+            socketRepository.latestTelemetryFlow.collect { message ->
+                publishJSON(message)
+            }
         }
 
-    val latestTelemetryFlow = socketRepository.latestTelemetryFlow
-    val historyDataFlow = socketRepository.historyDataFlow
+        viewModelScope.launch {
+            socketRepository.historyDataFlow.collect { jsonList ->
+                if (jsonList.isNotEmpty()) {
+                    publishJSON(ArrayList(jsonList), startIndex = 0)
+                }
+            }
+        }
+    }
+
+    private fun parseReading(json: JSONObject): Triple<Double, Double, Int>? {
+        var timestamp = json.optDouble("time", -1.0)
+        if (timestamp < 0) return null
+        if (timestamp > 0 && timestamp < 10_000_000_000.0) {
+            timestamp *= 1000.0
+        }
+
+        val nodeId = json.optInt("node_id", -1)
+        if (nodeId < 0) return null
+
+        val temp = json.optDouble("degc", Double.NaN)
+        if (temp.isNaN()) return null
+
+        return Triple(timestamp, temp, nodeId)
+    }
+
+    fun publishJSON(jsonList: List<String>, startIndex: Int = 0) {
+        val map = NaaradUtils.nodeID2NdxMap
+        val resyncIntervalMs = NaaradUtils.livePlotReSyncTimescale * 1000.0
+        var updated = false
+
+        for (i in startIndex until jsonList.size) {
+            val message = jsonList[i]
+            val jsonStr = NaaradUtils.getJSONStr(message) ?: continue
+
+            try {
+                val json = JSONObject(jsonStr)
+                val (timestamp, temp, nodeid) = parseReading(json) ?: continue
+
+                val sIndex = map[nodeid] ?: continue
+                if (sIndex !in nodeSeriesData.indices) continue
+
+                val prev = lastRetainedBySeries[sIndex]
+                val tempChanged = (prev == null || kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA)
+                val resyncExpired = (prev != null && (timestamp - prev.x) >= resyncIntervalMs)
+
+                if (tempChanged || resyncExpired) {
+                    lastRetainedBySeries[sIndex] = TelemetryDataPoint(timestamp, temp)
+
+                    val relativeX = timestamp - baseTimestamp
+                    val roundedRelativeX = kotlin.math.round(relativeX)
+                    val point = TelemetryDataPoint(roundedRelativeX, temp)
+
+                    synchronized(nodeSeriesData[sIndex]) {
+                        nodeSeriesData[sIndex].add(point)
+                    }
+                    updated = true
+                }
+            } catch (e: Exception) {
+                Log.d("PlotViewModel", "Error parsing JSON: ${e.message}")
+            }
+        }
+
+        if (updated) {
+            val timerangeMs = NaaradUtils.livePlotTimerange * 1000.0
+            var latestX = Double.NEGATIVE_INFINITY
+            for (series in nodeSeriesData) {
+                synchronized(series) {
+                    if (series.isNotEmpty() && series.last().x > latestX) {
+                        latestX = series.last().x
+                    }
+                }
+            }
+            if (latestX > Double.NEGATIVE_INFINITY) {
+                val minX = latestX - timerangeMs
+                for (series in nodeSeriesData) {
+                    pruneOldData(series, minX)
+                }
+                updateVicoChart()
+            }
+        }
+    }
+
+    fun publishJSON(message: String) {
+        publishJSON(listOf(message), 0)
+    }
+
+    private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>, minX: Double) {
+        synchronized(seriesList) {
+            if (seriesList.isEmpty()) return
+
+            val timerangeSec = NaaradUtils.livePlotTimerange
+            var prunedCount = 0
+            while (seriesList.isNotEmpty() && seriesList.first().x < minX) {
+                seriesList.removeAt(0)
+                prunedCount++
+            }
+
+            if (prunedCount > 0) {
+                val spanHours = if (seriesList.isNotEmpty()) (seriesList.last().x - seriesList.first().x) / 3600000.0 else 0.0
+                Log.d("pruneOldData", "Pruned $prunedCount points, livePlotTimerange=${timerangeSec}s (${timerangeSec / 3600.0}h), pointsRemaining=${seriesList.size}, spanHours=${"%.2f".format(spanHours)}h")
+            }
+        }
+    }
+
+    fun updateVicoChart() {
+        val isFahrenheit = (_uiState.value.plotUnit == "F")
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val hasData = nodeSeriesData.any { series ->
+                synchronized(series) { series.isNotEmpty() }
+            }
+            if (!hasData) return@launch
+
+            modelProducer.runTransaction {
+                lineSeries {
+                    for (i in nodeSeriesData.indices) {
+                        val coords = extractSeriesCoordinates(nodeSeriesData[i], isFahrenheit)
+                        if (coords != null && coords.first.isNotEmpty()) {
+                            series(x = coords.first, y = coords.second)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun extractSeriesCoordinates(
+        rawSeries: MutableList<TelemetryDataPoint>,
+        isFahrenheit: Boolean
+    ): Pair<List<Double>, List<Double>>? {
+        synchronized(rawSeries) {
+            val count = rawSeries.size
+            if (count == 0) return null
+
+            val xs = DoubleArray(count)
+            val ys = DoubleArray(count)
+
+            for (index in 0 until count) {
+                val p = rawSeries[index]
+                xs[index] = p.x
+                ys[index] = if (isFahrenheit) p.y * 9.0 / 5.0 + 32.0 else p.y
+            }
+            return xs.asList() to ys.asList()
+        }
+    }
 
     fun togglePlotUnit(): String {
         val newUnit = if (_uiState.value.plotUnit == "C") "F" else "C"
         settingsRepository.setPreference("plotUnit", newUnit)
         _uiState.update { it.copy(plotUnit = newUnit) }
+        updateVicoChart()
         return newUnit
     }
 
@@ -90,12 +267,12 @@ class PlotViewModel(
         socketRepository.onScreenWake()
     }
 
-    fun startEngine() {
-        socketRepository.startEngine()
-    }
-
     fun finish() {
         socketRepository.stopEngine()
+    }
+
+    fun startEngine() {
+        socketRepository.startEngine()
     }
 
     fun stopEngine() {
