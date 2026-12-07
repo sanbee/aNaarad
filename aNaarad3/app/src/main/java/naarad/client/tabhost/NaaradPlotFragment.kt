@@ -713,7 +713,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
     private val lastRetainedBySeries = arrayOfNulls<TelemetryDataPoint>(2)
 
     // Ignore tiny 1-LSB sensor jitter smaller than 0.1 degC unless resync timer expires
-    private val MIN_TEMP_DELTA = 0.09
+    private val MIN_TEMP_DELTA = 0.1
 
     private fun publishJSON(jsonList: ArrayList<String>, startIndex: Int) {
         val map = NaaradUtils.nodeID2NdxMap
@@ -775,6 +775,7 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
                 for (series in nodeSeriesData) {
                     pruneOldData(series, minX)
                 }
+		updateVicoChart()
             }
         }
     }
@@ -843,10 +844,11 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
 
     private fun publishJSON(message: String, force: Boolean = false) {
         publishJSON(arrayListOf(message), 0)
-        val jsonStart = message.indexOf('{')
-        val jsonEnd = message.lastIndexOf('}')
-        if (jsonStart >= 0 && jsonEnd > jsonStart) {
-            val jsonStr = message.substring(jsonStart, jsonEnd + 1)
+        // val jsonStart = message.indexOf('{')
+        // val jsonEnd = message.lastIndexOf('}')
+        // if (jsonStart >= 0 && jsonEnd > jsonStart) {
+        //     val jsonStr = message.substring(jsonStart, jsonEnd + 1)
+	NaaradUtils.getJSONStr(message)?.let { jsonStr ->
             try {
                 // Pre-validate that it parses correctly before broadcasting to MainActivity
                 org.json.JSONObject(jsonStr)
@@ -854,8 +856,9 @@ class NaaradPlotFragment : NaaradAbstractFragment() {
             } catch (e: Exception) {
                 android.util.Log.e("NaaradPlotFragment", "Failed to parse JSON for callback: $jsonStr")
             }
-        }
-        updateVicoChart()
+	}
+	// updateVicoChart()
     }
-    
 }
+    
+

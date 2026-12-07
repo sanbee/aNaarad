@@ -32,6 +32,7 @@ import org.json.JSONException
 import android.view.Gravity
 import android.security.NetworkSecurityPolicy
 import android.os.Build
+import kotlin.time.Duration.Companion.milliseconds
 
 object NaaradUtils {
 
@@ -172,11 +173,26 @@ object NaaradUtils {
     }
     //
     //---------------------------------------------------------------------------------------------
+    // Do a light-weight check.  This is called for a large number of
+    // messages and full JSON parsing may be too expensive.  For
+    // Naarad, we assume that the place of origin of the message does
+    // due diligence and emits a message containing a valid JSON
+    // string bracketed by the delimiters.
+    //
+    fun hasValidJSON(message: String): Boolean
+    {
+        return ((message.contains("{")) && (message.contains("}")))
+    }
+    //
+    //---------------------------------------------------------------------------------------------
     //
     fun getJSONStr(message: String) : String?
     {
 	var jsonStr : String? = null
-        if (message.contains("{")) {
+        if (hasValidJSON(message)) {
+	    // Start and end determination is necessary since meta
+	    // information may be present before the JSON string in
+	    // the message.
             val jsonStart = message.indexOf('{')
             val jsonEnd = message.lastIndexOf('}')
             if (jsonStart >= 0 && jsonEnd > jsonStart)
@@ -222,6 +238,27 @@ object NaaradUtils {
 
 	// Fallback: If no D, H, M, or S suffix was provided (e.g., "120"), treat as raw seconds
 	return text.toDoubleOrNull() ?: 0.0
+    }
+    //
+    //---------------------------------------------------------------------------------------------
+    //
+    fun parseMillisToTime(totalMillis: Long): String {
+	val safeMillis = totalMillis.coerceAtLeast(0)
+
+	return safeMillis.milliseconds.toComponents { days, hours, minutes, seconds, nanoseconds ->
+            val hh = hours.toString().padStart(2, '0')
+            val mm = minutes.toString().padStart(2, '0')
+            val ss = seconds.toString().padStart(2, '0')
+            // 1 centisecond (XX) = 10,000,000 nanoseconds
+            val xx = (nanoseconds / 10_000_000).toString().padStart(2, '0')
+
+            if (days > 0) {
+		val dd = days.toString().padStart(2, '0')
+		"$dd:$hh:$mm::$ss.$xx"
+            } else {
+		"$hh:$mm::$ss.$xx"
+            }
+	}
     }
     //
     //---------------------------------------------------------------------------------------------

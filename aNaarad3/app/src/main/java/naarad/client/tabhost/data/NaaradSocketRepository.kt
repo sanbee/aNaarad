@@ -37,6 +37,7 @@ import kotlin.math.roundToLong
 import android.view.Gravity
 import kotlinx.coroutines.delay
 
+
 class NaaradSocketRepository(
     private val settingsRepository: SettingsRepository,
     private val applicationScope: CoroutineScope
@@ -184,23 +185,44 @@ class NaaradSocketRepository(
     }
 
     private fun parseTimestampFromMessage(message: String): Long {
+	val nowMilliS = System.currentTimeMillis()
         return try {
-            val jsonStart = message.indexOf('{')
-            val jsonEnd = message.lastIndexOf('}')
-            if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
+            // val jsonStart = message.indexOf('{')
+            // val jsonEnd = message.lastIndexOf('}')
+            // if (jsonStart >= 0 && jsonEnd > jsonStart) {
+            //     val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
+	    NaaradUtils.getJSONStr(message)?.let { jsonStr ->
+		val json = JSONObject(jsonStr)
                 var timestamp = json.optDouble("time", System.currentTimeMillis().toDouble())
                 if (timestamp > 0 && timestamp < 10_000_000_000.0) {
                     timestamp *= 1000.0
                 }
                 timestamp.toLong()
-            } else {
-                System.currentTimeMillis()
-            }
+            } ?: nowMilliS
+	    //else {
         } catch (e: Exception) {
-            System.currentTimeMillis()
+	    nowMilliS
         }
     }
+
+    // @OptIn(ExperimentalTime::class)
+    // private fun parseTimestampFromMessage(message: String): Long {
+    // 	val nowMillis = Clock.System.now().toEpochMilliseconds()
+
+    // 	return try {
+    //         getJSONStr(message)?.let { jsonStr ->
+    // 		val jsonObj = Json.parseToJsonElement(jsonStr).jsonObject
+    // 		var timestamp = jsonObj["time"]?.jsonPrimitive?.doubleOrNull ?: nowMillis.toDouble()
+
+    // 		if (timestamp > 0 && timestamp < 10_000_000_000.0) {
+    //                 timestamp *= 1000.0
+    // 		}
+    // 		timestamp.toLong()
+    //         } ?: nowMillis
+    // 	} catch (e: Exception) {
+    //         nowMillis
+    // 	}
+    // }
 
     private fun extractNewHistoricalData(
         nodeHistMessages: List<String>,
@@ -258,12 +280,13 @@ class NaaradSocketRepository(
                     val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
                     if (lastValidMsg != null) {
                         try {
-                            val jsonStart = lastValidMsg.indexOf('{')
-                            val jsonEnd = lastValidMsg.lastIndexOf('}')
-                            if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                                val jsonStr = lastValidMsg.substring(jsonStart, jsonEnd + 1)
+                            // val jsonStart = lastValidMsg.indexOf('{')
+                            // val jsonEnd = lastValidMsg.lastIndexOf('}')
+                            // if (jsonStart >= 0 && jsonEnd > jsonStart) {
+                            //     val jsonStr = lastValidMsg.substring(jsonStart, jsonEnd + 1)
+			    NaaradUtils.getJSONStr(lastValidMsg)?.let { jsonStr ->
                                 _latestTelemetryFlow.tryEmit(jsonStr)
-                            }
+			    }
                         } catch (e: Exception) {
                             Log.d("NaaradSocketRepository", "Error parsing JSON: ${e.message}")
                         }
@@ -296,10 +319,11 @@ class NaaradSocketRepository(
                 if (message.isNotEmpty()) {
                     if (message.contains("{") && publish) {
                         try {
-                            val jsonStart = message.indexOf('{')
-                            val jsonEnd = message.lastIndexOf('}')
-                            if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                                val jsonStr = message.substring(jsonStart, jsonEnd + 1)
+                            // val jsonStart = message.indexOf('{')
+                            // val jsonEnd = message.lastIndexOf('}')
+                            // if (jsonStart >= 0 && jsonEnd > jsonStart) {
+                            //     val jsonStr = message.substring(jsonStart, jsonEnd + 1)
+			    NaaradUtils.getJSONStr(message)?.let { jsonStr ->
                                 _latestTelemetryFlow.tryEmit(jsonStr)
                             }
                         } catch (e: Exception) {
@@ -358,8 +382,9 @@ class NaaradSocketRepository(
                 val timeDiffMs = latestTimeMs - lastPlotTimeMs
 
                 if (lastPlotTimeMs > 0 && timeDiffMs > NaaradUtils.livePlotReSyncTimescale * 1000L) {
-                    Log.d("syncData", "Gap of ${"%.2f".format(timeDiffMs / 60000F)}m > "
-                          +"${"%.2f".format(NaaradUtils.livePlotReSyncTimescale * 1000L / 60000F)}m "
+                    //Log.d("syncData", "Gap of ${"%.2f".format(timeDiffMs / 60000F)}m > "
+                    Log.d("syncData", "Gap of ${NaaradUtils.parseMillisToTime(timeDiffMs)} > "
+                          +"${NaaradUtils.parseMillisToTime(NaaradUtils.livePlotReSyncTimescale.toLong() * 1000)} "
                           +"for node $firstNode. Fetching history...")
 
                     closeNaaradSocket()
@@ -385,10 +410,11 @@ class NaaradSocketRepository(
                 for (m in messages) {
                     if (allDone || sensorJob?.isActive == false) break
                     if (m.contains("{")) {
-                        val jsonStart = m.indexOf('{')
-                        val jsonEnd = m.lastIndexOf('}')
-                        if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                            val jsonStr = m.substring(jsonStart, jsonEnd + 1)
+                        // val jsonStart = m.indexOf('{')
+                        // val jsonEnd = m.lastIndexOf('}')
+                        // if (jsonStart >= 0 && jsonEnd > jsonStart) {
+                        //     val jsonStr = m.substring(jsonStart, jsonEnd + 1)
+			NaaradUtils.getJSONStr(m)?.let {jsonStr ->
                             _latestTelemetryFlow.tryEmit(jsonStr)
                         }
                     }
