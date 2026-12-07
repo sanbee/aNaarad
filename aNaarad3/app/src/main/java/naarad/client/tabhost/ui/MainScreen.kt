@@ -17,6 +17,9 @@
 
 package naarad.client.tabhost.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -125,13 +128,19 @@ fun MainScreen(
                             val isSelected = pagerState.currentPage == index
                             val isSensorsTab = (index == 1)
                             val activeColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                            val textColor = if (isSensorsTab && mainUiState.isSensorsBlinking) {
+                            val targetColor = if (isSensorsTab && mainUiState.isSensorsBlinking) {
                                 Color.Green
                             } else if (isSelected) {
                                 activeColor
                             } else {
                                 activeColor.copy(alpha = 0.5f)
                             }
+
+                            val textColor by animateColorAsState(
+                                targetValue = targetColor,
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                                label = "TabBlinkAnimation"
+                            )
 
                             Box(
                                 modifier = Modifier
