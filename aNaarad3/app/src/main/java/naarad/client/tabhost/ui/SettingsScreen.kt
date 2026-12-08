@@ -61,6 +61,7 @@ fun SettingsScreen(
     uiState: SettingsUiState,
     onThemeModeChanged: (Int) -> Unit = {},
     onDynamicColorChanged: (Boolean) -> Unit = {},
+    onOrientationModeChanged: (Int) -> Unit = {},
     onServerNameChanged: (String) -> Unit = {},
     onServerPortChanged: (String) -> Unit = {},
     onPingTimeoutChanged: (String) -> Unit = {},
@@ -293,6 +294,37 @@ fun SettingsScreen(
                     }
                 ) {
                     Text("Set")
+                }
+            }
+
+            // Screen Orientation Card (Below Server IP)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Screen Orientation",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val options = listOf("Landscape", "Portrait", "Device")
+                        options.forEachIndexed { index, label ->
+                            FilterChip(
+                                selected = uiState.orientationMode == index,
+                                onClick = { onOrientationModeChanged(index) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
                 }
             }
 

@@ -55,6 +55,9 @@ class SettingsRepository(context: Context) {
     private val _dynamicColorFlow = MutableStateFlow(prefs.getBoolean("dynamicColorEnabled", true))
     val dynamicColorFlow: StateFlow<Boolean> = _dynamicColorFlow.asStateFlow()
 
+    private val _orientationModeFlow = MutableStateFlow(prefs.getInt("orientationMode", 0))
+    val orientationModeFlow: StateFlow<Int> = _orientationModeFlow.asStateFlow()
+
     fun updateServerName(value: String) {
         val trimmed = value.trim()
         if (trimmed.isNotEmpty()) {
@@ -122,6 +125,11 @@ class SettingsRepository(context: Context) {
     fun updateDynamicColor(enabled: Boolean) {
         prefs.edit().putBoolean("dynamicColorEnabled", enabled).apply()
         _dynamicColorFlow.value = enabled
+    }
+
+    fun updateOrientationMode(mode: Int) {
+        prefs.edit().putInt("orientationMode", mode).apply()
+        _orientationModeFlow.value = mode
     }
 
     fun getPreference(key: String, defaultValue: String): String =

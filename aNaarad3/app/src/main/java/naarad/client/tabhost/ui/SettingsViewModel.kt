@@ -34,7 +34,8 @@ data class SettingsUiState(
     val wifiControl: Boolean = false,
     val wakeControl: Boolean = false,
     val themeMode: Int = 0,
-    val dynamicColor: Boolean = true
+    val dynamicColor: Boolean = true,
+    val orientationMode: Int = 0
 )
 
 class SettingsViewModel(
@@ -53,7 +54,8 @@ class SettingsViewModel(
         val wifi: Boolean,
         val wake: Boolean,
         val theme: Int,
-        val dynamic: Boolean
+        val dynamic: Boolean,
+        val orientation: Int
     )
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -70,9 +72,10 @@ class SettingsViewModel(
             settingsRepository.wifiControlFlow,
             settingsRepository.wakeControlFlow,
             settingsRepository.themeModeFlow,
-            settingsRepository.dynamicColorFlow
-        ) { wifi, wake, theme, dynamic ->
-            PreferenceSettings(wifi, wake, theme, dynamic)
+            settingsRepository.dynamicColorFlow,
+            settingsRepository.orientationModeFlow
+        ) { wifi, wake, theme, dynamic, orientation ->
+            PreferenceSettings(wifi, wake, theme, dynamic, orientation)
         }
     ) { net, pref ->
         SettingsUiState(
@@ -84,7 +87,8 @@ class SettingsViewModel(
             wifiControl = pref.wifi,
             wakeControl = pref.wake,
             themeMode = pref.theme,
-            dynamicColor = pref.dynamic
+            dynamicColor = pref.dynamic,
+            orientationMode = pref.orientation
         )
     }.stateIn(
         scope = viewModelScope,
@@ -104,6 +108,7 @@ class SettingsViewModel(
     fun updateWakeControl(enabled: Boolean) = settingsRepository.updateWakeControl(enabled)
     fun updateThemeMode(mode: Int) = settingsRepository.updateThemeMode(mode)
     fun updateDynamicColor(enabled: Boolean) = settingsRepository.updateDynamicColor(enabled)
+    fun updateOrientationMode(mode: Int) = settingsRepository.updateOrientationMode(mode)
 
     fun saveSettings(
         name: String,

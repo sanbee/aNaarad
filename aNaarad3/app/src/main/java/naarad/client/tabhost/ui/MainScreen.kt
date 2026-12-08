@@ -17,6 +17,8 @@
 
 package naarad.client.tabhost.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -75,6 +77,15 @@ fun MainScreen(
     val context = LocalContext.current
     val app = context.applicationContext as? NaaradApp
     val focusManager = LocalFocusManager.current
+
+    val activity = context as? Activity
+    LaunchedEffect(settingsUiState.orientationMode) {
+        activity?.requestedOrientation = when (settingsUiState.orientationMode) {
+            0 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
 
     val systemDark = isSystemInDarkTheme()
     val isDark = when (mainUiState.themeMode) {
@@ -215,6 +226,7 @@ fun MainScreen(
                                 uiState = settingsUiState,
                                 onThemeModeChanged = { mode -> settingsViewModel.updateThemeMode(mode) },
                                 onDynamicColorChanged = { enabled -> settingsViewModel.updateDynamicColor(enabled) },
+                                onOrientationModeChanged = { mode -> settingsViewModel.updateOrientationMode(mode) },
                                 onServerNameChanged = { name -> settingsViewModel.updateServerName(name) },
                                 onServerPortChanged = { portStr -> settingsViewModel.updateServerPort(portStr) },
                                 onPingTimeoutChanged = { value -> settingsViewModel.updatePingTimeout(value) },
