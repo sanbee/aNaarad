@@ -235,8 +235,16 @@ fun ControlScreen(
                     Button(
                         onClick = { onLampToggle(i) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isLampOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = if (isLampOn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                            containerColor = if (isLampOn) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            contentColor = if (isLampOn) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     ) {
                         Text(
