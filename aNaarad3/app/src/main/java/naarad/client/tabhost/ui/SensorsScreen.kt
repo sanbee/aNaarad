@@ -18,19 +18,24 @@
 package naarad.client.tabhost.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -175,10 +180,18 @@ fun SensorsScreen(
             )
 
             Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                // Clickable Y-axis label vertically on the immediate left
-                Box(
+                // Material-3 compact clickable Y-axis label button vertically on the immediate left
+                Button(
+                    onClick = { plotViewModel.togglePlotUnit() },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    shape = RoundedCornerShape(4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     modifier = Modifier
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .defaultMinSize(minWidth = 1.dp, minHeight = 1.dp)
+                        .height(22.dp)
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
                             layout(placeable.height, placeable.width) {
@@ -189,29 +202,13 @@ fun SensorsScreen(
                             }
                         }
                         .rotate(-90f)
-                        .background(Color(0xFF334155), shape = RoundedCornerShape(6.dp))
-                        .clickable {
-                            plotViewModel.togglePlotUnit()
-                        },
-                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        // Text(
-                        //     text = "‹",
-                        //     color = Color.White,
-                        //     fontSize = 12.sp,
-                        //     fontWeight = FontWeight.Bold
-                        // )
-                        Text(
-                            text = "Temperature ($unit)",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = "Temperature ($unit)",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 10.sp
+                    )
                 }
 
                 CartesianChartHost(
