@@ -254,9 +254,9 @@ object NaaradUtils {
 
             if (days > 0) {
 		val dd = days.toString().padStart(2, '0')
-		"${dd}d${hh}h${mm}m::$ss.${xx}s"
+		"${dd}d${hh}h${mm}m$ss.${xx}s"
             } else {
-		"${hh}h${mm}m::$ss.${xx}s"
+		"${hh}h${mm}m$ss.${xx}s"
             }
 	}
     }
