@@ -1,0 +1,81 @@
+Currently, the app does not honour plotTimerange saved as preference.
+Upon start up, it always shows 2 days worth of data (the default
+setting).  It reacts to change in setting in the current session only. 
+
+Please re-create the pattern from the pre-mirgration code as described
+below for getting current paramter values in the rest of the code, and
+for setting and saving them from the settings tab.
+
+In the pre-migration code, the setting, saving and getting the values
+of the user settings was done using the following code pattern
+implemented in NaaradUtils.kt.  While this is for plotTimerange
+setting only, this pattern is used for all settings in the
+pre-migration code.
+
+    // Default time range of 2 days (in seconds)
+    var livePlotTimerange: Double = currentPlotTimerange // To be used in loops
+    var currentPlotTimerangeStr: String
+        get() = getPreference("plotTimerange", DEFAULT_PLOTTIMERANGE)
+        set(value) {
+            setPreference("plotTimerange", value)
+            livePlotTimerange = parseHmsToSeconds(value)
+        }
+    var currentPlotTimerange: Double             // User setting (infrequently changed)
+        get() = parseHmsToSeconds(currentPlotTimerangeStr)
+        set(value) {
+            livePlotTimerange = value
+        }
+
+The values in the Settings tab are always held, and saved, as a
+strings.
+
+The code for the settings tab sets as follows:
+
+   NaaradUtils.currentPlotTimerangeStr = value
+
+This triggers the custom set(value), which saves the supplied value
+via setPreference(), converts to a Double value and als sets the
+var livePlotrange: Double.
+
+Rest of the code always uses livePlotrange enrusing (1) the value is
+read as a Doule from the memory (fast) and not from the saved
+preference database (slow), and (2) ensures that any parsing of the
+currentPlotTimerangeStr happens only once (efficient).
+
+The currentPlotTimerange: Double also has custom get() and set(value)
+functions.  This exits in case programmer reads currentPlotTimerange
+(not recommended in tight loops), it will get the correct value. If
+the programmer sets the value, it will immediately be also reflected
+in the livePlotrange value, but not saved as a preference (a feature).
+
+-----------------------------------------------------------------------------
+
+Now, the livePlotTimerange should be used for plotting as follows:
+
+1. After adding the latest data (new or historical), if the timerange
+   setting is longer than or equal to the length of the resulting
+   data, show the resulting data stream, with the latest data always
+   shown at the right edge of the plot so that the plot scrolls the
+   left, with the data arrays growing till they reach the lenght of
+   timerange settings.
+
+2. After adding the latest data, if the timerange settings is shorter
+   than the resulting data stream,  prune the resulting data to be of
+   the timerange lenght, removing the oldest data and showing the
+   latest data on the right edge.  Effectively, this will scroll the
+   plot to the left when new data is added, and the data arrays will
+   stop growing.
+
+// 3. If the user sets the plotTimerange to be shorter than the current
+//    displaye plot, prune the data arrays to the latest data that fits
+//    the new timerange, dropping the oldest data as necessary.
+
+//    Only if the user expands the plotTimerange to be longer again, set
+//    the new value, toast message "Warning: Support for new longer
+//    timerange not yet implemented", show the current (shorter) data,
+//    and start appending new data to it following rule 1 & 2 above.
+
+-----------------------------------------------------------------------------
+
+fun lastPlotTimeMs(   
+

@@ -1,0 +1,40 @@
+class NaaradApp : Application() {
+    private var startedActivityCount = 0
+
+    ...
+
+    override fun onCreate() {
+        super.onCreate()
+
+        settingsRepository = SettingsRepository(applicationContext)
+        socketRepository = NaaradSocketRepository(settingsRepository, applicationScope)
+
+        // Automatically start/stop engine on foreground/background transitions
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                if (startedActivityCount == 0) {
+                    Log.d("NaaradApp", "App entered foreground -> startEngine()")
+                    socketRepository.startEngine()
+                }
+                startedActivityCount++
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                startedActivityCount--
+                if (startedActivityCount <= 0) {
+                    startedActivityCount = 0
+                    Log.d("NaaradApp", "App entered background -> stopEngine()")
+                    socketRepository.stopEngine()
+                }
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+
+        ...
+    }
+}

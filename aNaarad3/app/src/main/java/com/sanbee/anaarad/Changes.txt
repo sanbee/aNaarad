@@ -1,0 +1,42 @@
+Summary of Changes
+
+1. Integrated extractNewHistoricalData() in NaaradSocketRepository.kt:
+
+   Added extractNewHistoricalData(nodeHistMessages: List<String>,
+   lastPlotTimeMs: Long) helper method implementing Steps 1, 2, and 3.
+
+   Connected extractNewHistoricalData() to both
+   naaradGetDataHistoryEngine() (cold start) and syncData() (gap
+   resync) before emitting to _historyDataFlow.
+
+1. Stale Closure Capture:
+
+   Compose keys .pointerInput(i) on i (the index 0, 1, 2). Because i
+   never changes, Compose creates the pointerInput gesture listener
+   once during initial composition and reuses it for the lifetime of
+   the composable.
+
+   When onDragStart executes inside that closure,
+   uiState.bulbPositions.getOrNull(i) reads the position from the
+   initial scope capture (the initial coordinates from when the app
+   started up, e.g. (395, 105)).
+
+2. The Resulting Jump:
+
+   Even though the icon is visually rendered at its current position
+   (550, 320), onDragStart resets currentX and currentY to 395f and
+   105f.
+
+   On the very first pixel of movement (dragAmount), currentX becomes
+   395 + dx, causing the icon to instantly jump back across the screen
+   to near its startup location.
+
+Proposed Solution
+
+  Use Jetpack Compose's rememberUpdatedState helper: val
+  currentBulbPos by rememberUpdatedState(pos) rememberUpdatedState
+  creates a state holder that Compose updates on every
+  recomposition. When onDragStart runs inside the pointerInput
+  closure, currentBulbPos always yields the icon's exact current
+  position, ensuring the drag begins seamlessly from where the icon is
+  currently placed.

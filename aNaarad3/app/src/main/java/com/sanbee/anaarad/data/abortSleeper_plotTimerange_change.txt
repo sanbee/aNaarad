@@ -1,0 +1,46 @@
+Option 1: Direct Flow Observation in NaaradSocketRepository.kt (Recommended)
+
+This approach observes settingsRepository.plotTimerangeFlow directly within the repository scope (matching how pingTimeoutFlow is handled):
+In NaaradSocketRepository.kt
+
+fun abortSleeper() {
+     sleeper.abort()
+}
+
+init {
+    applicationScope.launch {
+        settingsRepository.pingTimeoutFlow
+	  .drop(1)
+          .collect { newTimeout ->
+            Log.d("NaaradSocketRepository", "pingTimeoutFlow updated to: $newTimeout - aborting sleeper")
+            abortSleeper()
+        }
+    }
+    // Add observation for plotTimerangeFlow:
+    applicationScope.launch {
+        settingsRepository.plotTimerangeFlow
+	.drop(1)
+	.collect { newRange ->
+            Log.d("NaaradSocketRepository", "plotTimerangeFlow updated to: $newRange - aborting sleeper")
+            abortSleeper()
+        }
+    }
+}
+
+
+Option 2: Direct Call in SettingsRepository.kt
+This approach triggers NaaradViewModel.activeInstance?.abortSleeper() directly inside updatePlotTimerange():
+In SettingsRepository.kt
+
+fun updatePlotTimerange(value: String) {
+    val sec = NaaradUtils.parseHmsToSeconds(value)
+    if (sec > 0.0) {
+        prefs.edit().putString("plotTimerange", value).apply()
+        NaaradUtils.currentPlotTimerangeStr = value
+        _plotTimerangeFlow.value = value
+        naarad.client.tabhost.NaaradViewModel.activeInstance?.abortSleeper() // Triggers sleeper abort
+        naarad.client.tabhost.NaaradPlotFragment.activeInstance?.pruneAndRefreshChart()
+    }
+}
+
+Option 1 is recommended as it keeps reactive flow observation centralized in NaaradSocketRepository without depending on static activeInstance references.

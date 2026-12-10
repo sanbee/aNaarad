@@ -1,0 +1,51 @@
+1. The  NaaradUtils.kt Parameter Pattern
+All user parameters in  NaaradUtils.kt follow this unified three-variable structure:
+
+// 1. In-Memory Double used in fast execution loops / chart pruning
+var livePlotTimerange: Double = currentPlotTimerange
+
+// 2. String property with custom get() and set(value)
+var currentPlotTimerangeStr: String
+    get() = getPreference("plotTimerange", DEFAULT_PLOTTIMERANGE)
+    set(value) {
+        setPreference("plotTimerange", value)             // Persists string to SharedPreferences
+        livePlotTimerange = parseHmsToSeconds(value)      // Updates in-memory Double instantly
+    }
+
+// 3. Double property with custom get() and set(value)
+var currentPlotTimerange: Double
+    get() = parseHmsToSeconds(currentPlotTimerangeStr)
+    set(value) {
+        livePlotTimerange = value                         // Updates in-memory Double without saving
+    }
+
+2. How the Settings Tab Sets & Saves Values
+   When the user types or selects a parameter value in the Settings tab:
+
+   1. UI Layer ( NaaradSettingFragment.kt): The text input triggers onPlotTimerangeChanged("1h").
+
+   2. ViewModel Layer ( SettingsViewModel.kt): Calls settingsRepository.updatePlotTimerange("1h").
+   3. Repository Layer ( SettingsRepository.kt): Assigns:
+NaaradUtils.currentPlotTimerangeStr = value
+This assignment invokes the custom set(value) in  NaaradUtils.kt, which:
+
+Saves "1h" to SharedPreferences under key "plotTimerange".
+
+Parses "1h" to seconds (3600.0) and updates livePlotTimerange in RAM.
+3. How Other Parts of the Code Read Parameter Values
+
+Fast Loop & Chart Reading: In  NaaradPlotFragment.kt, pruneOldData() reads NaaradUtils.livePlotTimerange directly from memory:
+val timeRangeSec = NaaradUtils.livePlotTimerange // Fast in-memory Double read (3600.0)
+val minX = currentMaxX - (timeRangeSec * 1000.0)
+This ensures zero string parsing or disk I/O during high-frequency telemetry loops.
+
+Cold-Start Initialization: In  NaaradApp.kt, NaaradUtils.initPreferences(applicationContext) runs during onCreate():
+fun initPreferences(context: Context) {
+    val p = context.getSharedPreferences("nSettings", Context.MODE_PRIVATE)
+    prefs = p
+    val timerangeStr = p.getString("plotTimerange", DEFAULT_PLOTTIMERANGE) ?: DEFAULT_PLOTTIMERANGE
+    livePlotTimerange = parseHmsToSeconds(timerangeStr)
+    ...
+}
+
+This populates livePlotTimerange from disk on cold start before any socket or chart operations run.

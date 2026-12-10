@@ -51,7 +51,7 @@ The codebase follows a **100% Jetpack Compose, Single-Activity Architecture** wi
 ## 📁 Repository Structure
 
 ```
-app/src/main/java/naarad/client/tabhost/
+app/src/main/java/com/sanbee/anaarad/
 ├── MainActivity.kt               # Single host Activity (ComponentActivity)
 ├── NaaradApp.kt                  # Application class & ViewModelProvider.Factory
 ├── NaaradUtils.kt                # Socket, string parsing, & preference utilities
@@ -76,7 +76,7 @@ app/src/main/java/naarad/client/tabhost/
 ## 🔑 Key Engineering Patterns & Standards
 
 ### 1. 100% Jetpack Compose UI
-- **Zero Legacy Views or Fragments**: Do not introduce XML layout files, `FragmentActivity` subclasses, or legacy `Fragment` wrappers (`Naarad*Fragment`). All UI screens belong in package `naarad.client.tabhost.ui` as pure `@Composable` functions.
+- **Zero Legacy Views or Fragments**: Do not introduce XML layout files, `FragmentActivity` subclasses, or legacy `Fragment` wrappers (`Naarad*Fragment`). All UI screens belong in package `com.sanbee.anaarad.ui` as pure `@Composable` functions.
 - **Material 3**: Use `androidx.compose.material3` components exclusively (`Surface`, `Card`, `Button`, `FilterChip`, `Switch`, `OutlinedTextField`).
 
 ### 2. State Management & Unidirectional Data Flow (UDF)
