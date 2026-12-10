@@ -15,7 +15,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.sanbee.anaarad.ui
+package com.sanbee.anaarad.sensors
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -36,19 +36,19 @@ import java.util.Collections
 
 data class TelemetryDataPoint(val x: Double, val y: Double)
 
-data class PlotUiState(
+data class SensorsUiState(
     val plotUnit: String = "C",
     val themeMode: Int = 0,
     val dynamicColor: Boolean = true
 )
 
-class PlotViewModel(
+class SensorsViewModel(
     private val settingsRepository: SettingsRepository,
     private val socketRepository: NaaradSocketRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(PlotUiState())
-    val uiState: StateFlow<PlotUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(SensorsUiState())
+    val uiState: StateFlow<SensorsUiState> = _uiState.asStateFlow()
 
     val modelProducer = CartesianChartModelProducer()
     val baseTimestamp = System.currentTimeMillis().toDouble()
@@ -163,7 +163,7 @@ class PlotViewModel(
                     updated = true
                 }
             } catch (e: Exception) {
-                Log.d("PlotViewModel", "Error parsing JSON: ${e.message}")
+                Log.d("SensorsViewModel", "Error parsing JSON: ${e.message}")
             }
         }
 

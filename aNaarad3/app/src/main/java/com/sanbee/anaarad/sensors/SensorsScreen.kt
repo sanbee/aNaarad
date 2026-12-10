@@ -15,7 +15,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.sanbee.anaarad.ui
+package com.sanbee.anaarad.sensors
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -76,10 +76,10 @@ import java.util.Locale
 
 @Composable
 fun SensorsScreen(
-    plotViewModel: PlotViewModel,
+    sensorsViewModel: SensorsViewModel,
     modifier: Modifier = Modifier
 ) {
-    val uiState by plotViewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by sensorsViewModel.uiState.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     val isDark = when (uiState.themeMode) {
         1 -> false
@@ -116,7 +116,7 @@ fun SensorsScreen(
             }
 
             val bottomAxisValueFormatter = CartesianValueFormatter { _, x, _ ->
-                val timestampMs = plotViewModel.baseTimestamp + x
+                val timestampMs = sensorsViewModel.baseTimestamp + x
                 val date = Date(timestampMs.toLong())
                 val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
                 val dateFormat = SimpleDateFormat("dd/MM", Locale.getDefault())
@@ -182,7 +182,7 @@ fun SensorsScreen(
             Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 // Material-3 compact clickable Y-axis label button vertically on the immediate left
                 Button(
-                    onClick = { plotViewModel.togglePlotUnit() },
+                    onClick = { sensorsViewModel.togglePlotUnit() },
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                     shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -214,7 +214,7 @@ fun SensorsScreen(
                 CartesianChartHost(
                     chart = chart,
                     animationSpec = null,
-                    modelProducer = plotViewModel.modelProducer,
+                    modelProducer = sensorsViewModel.modelProducer,
                     modifier = Modifier.fillMaxSize().weight(1f),
                     scrollState = rememberVicoScrollState(
                         scrollEnabled = true,

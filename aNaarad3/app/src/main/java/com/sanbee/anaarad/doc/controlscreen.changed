@@ -1,0 +1,30 @@
+# What changed in ControlScreen.kt
+
+Refactor complete and verified — `:app:assembleDebug` builds a working APK with the restructured file.
+
+The single 200-line `ControlScreen` body is now a thin composition of named pieces. Behavior, gesture semantics, and visual output are unchanged:
+
+## Top level
+
+`ControlScreen` now only owns the two highlight states and wires `uiState` into three readable calls inside the floorplan `Box`: `DraggableLampBulb(...)`, `DraggableSpeakBubble(...)`, `LampToggleColumn(...)`.
+
+## Extracted modifier builders
+
+(previously inline chains duplicated between bulbs and bubbles):
+
+- `floorplanBackgroundModifier()` — full-size house-image backdrop at 70% alpha
+- `Modifier.positionedIconModifier(position, width, height, isHighlighted)` — offset + size + drag-highlight background
+- `Modifier.speakBubbleSkinModifier()` — orange bubble `paint`
+- `Modifier.tapAndDragModifier(key, currentPos, onTap, onDragStart, onDragEnd, onMove)` — the shared `pointerInput` tap + long-press-drag plumbing, which eliminates the previously copy-pasted gesture lambdas (the `var currentX/currentY` accumulation logic lives in exactly one place now)
+- `lampButtonColors(isLampOn)` and `bulbBadgeTextStyle()` — extracted style argument builders
+
+## Extracted trailing-lambda content
+
+(the `Box`/`Column`/`Button` content blocks):
+
+- `LampBulbImage` + `BulbNumberBadge` (bulb Box content), `SpeakBubbleText` (bubble Box content), `LampButtonText` (Button content)
+- `formatTemperature(tempVal, unit)` — non-composable °C/°F formatting helper
+
+## Subtlety surfaced by the extraction
+
+Moving the right-hand `Column` out of the `Box` content lambda loses the `BoxScope` receiver for `Modifier.align(Alignment.CenterEnd)` — fixed by declaring it as `BoxScope.LampToggleColumn(...)`, a standard Compose pattern for scope-dependent children.

@@ -58,20 +58,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import com.sanbee.anaarad.ControlViewModel
+import com.sanbee.anaarad.control.ControlScreen
+import com.sanbee.anaarad.control.ControlViewModel
 import com.sanbee.anaarad.NaaradApp
+import com.sanbee.anaarad.sensors.SensorsScreen
+import com.sanbee.anaarad.sensors.SensorsViewModel
+import com.sanbee.anaarad.settings.SettingsScreen
+import com.sanbee.anaarad.settings.SettingsViewModel
 import com.sanbee.anaarad.theme.NaaradTheme
 
 @Composable
 fun MainScreen(
     mainViewModel: MainViewModel,
     controlViewModel: ControlViewModel,
-    plotViewModel: PlotViewModel,
+    sensorsViewModel: SensorsViewModel,
     settingsViewModel: SettingsViewModel
 ) {
     val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
     val controlUiState by controlViewModel.uiState.collectAsStateWithLifecycle()
-    val plotUiState by plotViewModel.uiState.collectAsStateWithLifecycle()
+    val sensorsUiState by sensorsViewModel.uiState.collectAsStateWithLifecycle()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -219,7 +224,7 @@ fun MainScreen(
                                 onLongPress = {}
                             )
                             1 -> SensorsScreen(
-                                plotViewModel = plotViewModel,
+                                sensorsViewModel = sensorsViewModel,
                                 modifier = Modifier.fillMaxSize()
                             )
                             2 -> SettingsScreen(

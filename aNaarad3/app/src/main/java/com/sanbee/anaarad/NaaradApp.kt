@@ -30,11 +30,12 @@ import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import com.sanbee.anaarad.control.ControlViewModel
 import com.sanbee.anaarad.data.NaaradSocketRepository
 import com.sanbee.anaarad.data.SettingsRepository
+import com.sanbee.anaarad.sensors.SensorsViewModel
+import com.sanbee.anaarad.settings.SettingsViewModel
 import com.sanbee.anaarad.ui.MainViewModel
-import com.sanbee.anaarad.ui.PlotViewModel
-import com.sanbee.anaarad.ui.SettingsViewModel
 
 class NaaradApp : Application() {
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -101,8 +102,8 @@ class NaaradApp : Application() {
                     modelClass.isAssignableFrom(ControlViewModel::class.java) -> {
                         ControlViewModel(settingsRepository, socketRepository) as T
                     }
-                    modelClass.isAssignableFrom(PlotViewModel::class.java) -> {
-                        PlotViewModel(settingsRepository, socketRepository) as T
+                    modelClass.isAssignableFrom(SensorsViewModel::class.java) -> {
+                        SensorsViewModel(settingsRepository, socketRepository) as T
                     }
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }

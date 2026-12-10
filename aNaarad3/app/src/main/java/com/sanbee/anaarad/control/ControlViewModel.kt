@@ -15,7 +15,9 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.sanbee.anaarad
+package com.sanbee.anaarad.control
+
+import com.sanbee.anaarad.NaaradUtils
 
 import android.util.Log
 import androidx.compose.ui.geometry.Offset

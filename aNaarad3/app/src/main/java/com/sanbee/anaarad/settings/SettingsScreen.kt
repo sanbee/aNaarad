@@ -15,7 +15,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.sanbee.anaarad.ui
+package com.sanbee.anaarad.settings
 
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement

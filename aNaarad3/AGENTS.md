@@ -30,7 +30,7 @@ The codebase follows a **100% Jetpack Compose, Single-Activity Architecture** wi
            │                              │                              │
            ▼                              ▼                              ▼
 ┌──────────────────────┐       ┌──────────────────────┐       ┌──────────────────────┐
-│   ControlViewModel   │       │    PlotViewModel     │       │  SettingsViewModel   │
+│   ControlViewModel   │       │   SensorsViewModel   │       │  SettingsViewModel   │
 └──────────┬───────────┘       └──────────┬───────────┘       └──────────┬───────────┘
            │                              │                              │
            └──────────────────────────────┼──────────────────────────────┘
@@ -55,28 +55,34 @@ app/src/main/java/com/sanbee/anaarad/
 ├── MainActivity.kt               # Single host Activity (ComponentActivity)
 ├── NaaradApp.kt                  # Application class & ViewModelProvider.Factory
 ├── NaaradUtils.kt                # Socket, string parsing, & preference utilities
-├── iSleep.kt                     # Thread-safe coroutine sleeper synchronization
+├── iSleep.kt                     # Thread-safe coroutine sleeper (ISleep_co/_co2 are variant drafts)
 ├── theme/                        # Material 3 Theme, Color, and Typography
+├── doc/                          # Changelog.txt + migration/refactoring history — read before big changes
 ├── data/
 │   ├── SettingsRepository.kt     # SharedPreferences & reactive StateFlows
 │   └── NaaradSocketRepository.kt # TCP socket engine (applicationScope + coroutines)
-└── ui/
-    ├── MainScreen.kt             # Top-level TabRow + HorizontalPager layout
-    ├── MainViewModel.kt          # Tab selection, swipe state, & Sensors green blinker
-    ├── ControlScreen.kt         # Floorplan overlay, drag-and-drop, & speak-bubbles
-    ├── ControlViewModel.kt       # Lamp states & bubble temperature state
-    ├── SensorsScreen.kt          # Vico 2.1.3 Compose time-series line chart
-    ├── PlotViewModel.kt          # Chart model producer, unit conversion, & pruning
+├── ui/                           # App shell only: TabRow + Pager + MainViewModel
+│   ├── MainScreen.kt             # Top-level TabRow + HorizontalPager layout; wires feature screens
+│   └── MainViewModel.kt          # Tab selection, swipe state, & Sensors green blinker
+├── control/                      # Controls tab feature (screen + ViewModel + UiState together)
+│   ├── ControlScreen.kt          # Floorplan overlay, drag-and-drop, & speak-bubbles
+│   └── ControlViewModel.kt       # Lamp states, bubble temperature & position state (ControlUiState)
+├── sensors/                      # Sensors tab feature
+│   ├── SensorsScreen.kt          # Vico 2.1.3 Compose time-series line chart
+│   └── SensorsViewModel.kt       # Chart model producer, unit conversion, & pruning (SensorsUiState)
+└── settings/                     # Settings tab feature
     ├── SettingsScreen.kt         # Server IP, orientation lock, & theme settings
     └── SettingsViewModel.kt      # Settings UI state flow combiner
 ```
+
+- **Package-by-feature**: each tab lives in its own package (`control/`, `sensors/`, `settings/`) with screen + ViewModel + UiState colocated and sharing the feature prefix. `ui/` holds only the shell that wires the tabs. Shared infrastructure stays in the root package and `data/`.
 
 ---
 
 ## 🔑 Key Engineering Patterns & Standards
 
 ### 1. 100% Jetpack Compose UI
-- **Zero Legacy Views or Fragments**: Do not introduce XML layout files, `FragmentActivity` subclasses, or legacy `Fragment` wrappers (`Naarad*Fragment`). All UI screens belong in package `com.sanbee.anaarad.ui` as pure `@Composable` functions.
+- **Zero Legacy Views or Fragments**: Do not introduce XML layout files, `FragmentActivity` subclasses, or legacy `Fragment` wrappers (`Naarad*Fragment`). All UI screens belong in their feature package (`com.sanbee.anaarad.control` / `.sensors` / `.settings`) as pure `@Composable` functions.
 - **Material 3**: Use `androidx.compose.material3` components exclusively (`Surface`, `Card`, `Button`, `FilterChip`, `Switch`, `OutlinedTextField`).
 
 ### 2. State Management & Unidirectional Data Flow (UDF)
@@ -93,7 +99,7 @@ app/src/main/java/com/sanbee/anaarad/
 - **Replay & SharedFlow**: `NaaradSocketRepository` emits telemetry via `latestTelemetryFlow` and `historyDataFlow`. Accumulate multi-node history into combined lists before emitting to avoid buffer overwrites.
 
 ### 4. Plotting Engine (Vico Compose v2.1.3)
-- **Model Producer**: Driven by `PlotViewModel.modelProducer` (`CartesianChartModelProducer`).
+- **Model Producer**: Driven by `SensorsViewModel.modelProducer` (`CartesianChartModelProducer`).
 - **Series Protection**: Only pass non-empty series (`if (coords != null && coords.first.isNotEmpty())`) to `lineSeries { ... }` inside `runTransaction` to prevent Vico `Series can’t be empty` exceptions.
 - **Pruning**: Automatically trim data points older than `NaaradUtils.livePlotTimerange` relative to `globalMaxX`.
 

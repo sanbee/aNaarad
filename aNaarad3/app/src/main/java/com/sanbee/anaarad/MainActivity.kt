@@ -25,10 +25,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
+import com.sanbee.anaarad.control.ControlViewModel
+import com.sanbee.anaarad.sensors.SensorsViewModel
+import com.sanbee.anaarad.settings.SettingsViewModel
 import com.sanbee.anaarad.ui.MainScreen
 import com.sanbee.anaarad.ui.MainViewModel
-import com.sanbee.anaarad.ui.PlotViewModel
-import com.sanbee.anaarad.ui.SettingsViewModel
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -80,7 +81,7 @@ class MainActivity : ComponentActivity() {
 
         val mainViewModel = ViewModelProvider(this, app.viewModelFactory)[MainViewModel::class.java]
         val controlViewModel = ViewModelProvider(this, app.viewModelFactory)[ControlViewModel::class.java]
-        val plotViewModel = ViewModelProvider(this, app.viewModelFactory)[PlotViewModel::class.java]
+        val sensorsViewModel = ViewModelProvider(this, app.viewModelFactory)[SensorsViewModel::class.java]
         val settingsViewModel = ViewModelProvider(this, app.viewModelFactory)[SettingsViewModel::class.java]
 
         applyAppTheme()
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
             MainScreen(
                 mainViewModel = mainViewModel,
                 controlViewModel = controlViewModel,
-                plotViewModel = plotViewModel,
+                sensorsViewModel = sensorsViewModel,
                 settingsViewModel = settingsViewModel
             )
         }
