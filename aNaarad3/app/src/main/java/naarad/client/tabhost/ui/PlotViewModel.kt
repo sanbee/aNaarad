@@ -98,6 +98,11 @@ class PlotViewModel(
                 _uiState.update { it.copy(dynamicColor = enabled) }
             }
         }
+        viewModelScope.launch {
+            settingsRepository.plotTimerangeFlow.collect { _ ->
+                pruneAllSeries()
+            }
+        }
 
         viewModelScope.launch {
             socketRepository.latestTelemetryFlow.collect { message ->
@@ -167,23 +172,25 @@ class PlotViewModel(
             }
         }
 
-        if (updated) {
-            val timerangeMs = NaaradUtils.livePlotTimerange * 1000.0
-            var latestX = Double.NEGATIVE_INFINITY
+        pruneAllSeries()
+    }
+
+    fun pruneAllSeries() {
+        val timerangeMs = NaaradUtils.livePlotTimerange * 1000.0
+        var latestX = Double.NEGATIVE_INFINITY
+        for (series in nodeSeriesData) {
+            synchronized(series) {
+                if (series.isNotEmpty() && series.last().x > latestX) {
+                    latestX = series.last().x
+                }
+            }
+        }
+        if (latestX > Double.NEGATIVE_INFINITY) {
+            val minX = latestX - timerangeMs
             for (series in nodeSeriesData) {
-                synchronized(series) {
-                    if (series.isNotEmpty() && series.last().x > latestX) {
-                        latestX = series.last().x
-                    }
-                }
+                pruneOldData(series, minX)
             }
-            if (latestX > Double.NEGATIVE_INFINITY) {
-                val minX = latestX - timerangeMs
-                for (series in nodeSeriesData) {
-                    pruneOldData(series, minX)
-                }
-                updateVicoChart()
-            }
+            updateVicoChart()
         }
     }
 
