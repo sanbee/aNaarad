@@ -224,6 +224,24 @@ class NaaradSocketRepository(
     // 	}
     // }
 
+    private fun extractOldHistoricalData(
+        nodeHistMessages: List<String>,
+        firstPlotTimeMs: Long): List<String> {
+        if (nodeHistMessages.isEmpty()) return emptyList()
+
+        if (firstPlotTimeMs <= 0L) return nodeHistMessages
+
+        val nh = nodeHistMessages.indexOfFirst { msg ->
+            parseTimestampFromMessage(msg) < firstPlotTimeMs
+        }
+
+        return if (nh != -1) {
+            nodeHistMessages.subList(0,nh)
+        } else {
+            emptyList()
+        }
+    }
+
     private fun extractNewHistoricalData(
         nodeHistMessages: List<String>,
         lastPlotTimeMs: Long): List<String> {
@@ -243,7 +261,7 @@ class NaaradSocketRepository(
     }
 
     private fun naaradGetDataHistoryEngine(keys: IntArray, mySoc: Socket, publish: Boolean = true): ArrayList<ArrayList<String>>? {
-        val messagesArray = ArrayList<ArrayList<String>>()
+        var messagesArray = ArrayList<ArrayList<String>>()
         for (k in keys) messagesArray.add(ArrayList())
 
         try {
@@ -263,21 +281,32 @@ class NaaradSocketRepository(
                     if (allDone || sensorJob?.isActive == false) break
                     message = NaaradUtils.naaradReader(mySocReader, tag = "gethpkt")
                     if (message.contains("PHINISHED")) break
-
-                    if (message.contains("{")) {
+                    if (NaaradUtils.hasValidJSON(message)) {
                         messagesArray[i].add(message)
+			//Log.d("hmessages","$i: ${NaaradUtils.parseMillisToTime(parseTimestampFromMessage(message))}")
                     }
                 }
+
+		//messagesArray = filterMessages(messagesArray)
 
                 if (publish && messagesArray[i].isNotEmpty()) {
                     val lastT = getLastPlotTimeMs?.invoke(nodeid) ?: 0L
                     val newHistory = extractNewHistoricalData(messagesArray[i], lastT)
                     if (newHistory.isNotEmpty()) {
-			Log.d("naaradGetDataHistoryEngine", "Append ${newHistory.size} historical data")
+			Log.d("naaradGetDataHistoryEngine", "Append ${newHistory.size} historical data for node ${nodeid}")
                         _historyDataFlow.tryEmit(ArrayList(newHistory))
-                    }
 
-                    val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
+			// for (m in newHistory)
+			// {
+			// 	val json = JSONObject(m)
+			// 	// var timestamp = json.optDouble("time", System.currentTimeMillis().toDouble())
+			// 	// var degc = json.optDouble("degc",0.0)
+			// 	// Log.d("historyData:","${nodeid} ${degc} ${NaaradUtils.parseMillisToTime(timestamp.toLong())}")
+			// 	Log.d("historyData:",m)
+			// }
+                    }
+                    //val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
+		    val lastValidMsg = messagesArray[i].lastOrNull { NaaradUtils.hasValidJSON(it) }
                     if (lastValidMsg != null) {
                         try {
                             // val jsonStart = lastValidMsg.indexOf('{')
@@ -317,7 +346,7 @@ class NaaradSocketRepository(
                 val message = NaaradUtils.naaradReader(mySocReader, tag = "getcpkt")
 
                 if (message.isNotEmpty()) {
-                    if (message.contains("{") && publish) {
+                    if (NaaradUtils.hasValidJSON(message) && publish) {
                         try {
                             // val jsonStart = message.indexOf('{')
                             // val jsonEnd = message.lastIndexOf('}')
@@ -373,14 +402,18 @@ class NaaradSocketRepository(
             val messages = naaradGetCurrentDataEngine(keys, socket, publish = false)
             val firstMsg = messages.getOrNull(0) ?: ""
 
-            if (firstMsg.contains("{")) {
+            if (NaaradUtils.hasValidJSON(firstMsg)) {
                 val latestTimeMs = parseTimestampFromMessage(firstMsg)
                 val firstNode = keys[0]
 
                 val lastPlotTimeMs = getLastPlotTimeMs?.invoke(firstNode) ?: 0L
 
                 val timeDiffMs = latestTimeMs - lastPlotTimeMs
-
+		
+		// Check if plot resync timescale has expired, in which
+		// case append the missing data from historical records.
+		// naaradGetDataHistoryEngine() also emits the extracted
+		// missing data in the HistoryFlow.
                 if (lastPlotTimeMs > 0 && timeDiffMs > NaaradUtils.livePlotReSyncTimescale * 1000L) {
                     //Log.d("syncData", "Gap of ${"%.2f".format(timeDiffMs / 60000F)}m > "
                     Log.d("syncData", "Gap of ${NaaradUtils.parseMillisToTime(timeDiffMs)} > "
@@ -390,34 +423,18 @@ class NaaradSocketRepository(
                     closeNaaradSocket()
                     val histSocket = openNaaradSocket(host, port, "syncData") ?: return
                     activeSocket = histSocket
-                    val hmessages = naaradGetDataHistoryEngine(keys, histSocket, publish = false)
-                    if (hmessages != null) {
-                        for (nodeid in keys) {
-                            val nodeHistMessages = hmessages.getOrNull(NaaradUtils.nodeID2NdxMap[nodeid] ?: 0) ?: ArrayList()
-                            val lastT = getLastPlotTimeMs?.invoke(nodeid) ?: 0L
 
-                            if (nodeHistMessages.isNotEmpty()) {
-                                val newHistory = extractNewHistoricalData(nodeHistMessages, lastT)
-                                if (newHistory.isNotEmpty()) {
-				    Log.d("syncData", "Append ${newHistory.size} historical data")
-                                    _historyDataFlow.tryEmit(ArrayList(newHistory))
-                                }
-                            }
-                        }
-                    }
+		    // naaradGetDataHistoryEngine() calls
+		    // extractNewHistoricalData() and if required,
+		    // calls _historyDataFlow.tryEmit(newHistory).
+                    val hmessages = naaradGetDataHistoryEngine(keys, histSocket, publish = true)
                 }
 
+		// Also emit the current data in the TelemetryFlow.
                 for (m in messages) {
                     if (allDone || sensorJob?.isActive == false) break
-                    if (m.contains("{")) {
-                        // val jsonStart = m.indexOf('{')
-                        // val jsonEnd = m.lastIndexOf('}')
-                        // if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                        //     val jsonStr = m.substring(jsonStart, jsonEnd + 1)
-			NaaradUtils.getJSONStr(m)?.let {jsonStr ->
-                            _latestTelemetryFlow.tryEmit(jsonStr)
-                        }
-                    }
+                    //if (NaaradUtils.hasValidJSON(m)) {// This is checked in getJSONStr()
+		    NaaradUtils.getJSONStr(m)?.let {jsonStr -> _latestTelemetryFlow.tryEmit(jsonStr)}
                 }
             }
         } catch (e: Exception) {

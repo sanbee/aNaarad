@@ -59,7 +59,7 @@ class PlotViewModel(
     )
 
     private val lastRetainedBySeries = arrayOfNulls<TelemetryDataPoint>(2)
-    private val MIN_TEMP_DELTA = 0.1
+    private val MIN_TEMP_DELTA = doubleArrayOf(0.3,0.1)
 
     init {
         val initialUnit = settingsRepository.getPreference("plotUnit", "C")
@@ -152,7 +152,12 @@ class PlotViewModel(
                 if (sIndex !in nodeSeriesData.indices) continue
 
                 val prev = lastRetainedBySeries[sIndex]
-                val tempChanged = (prev == null || kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA)
+
+		// var changeThreshold = 0.3 
+		// if (nodeid == 3) changeThreshold = 0.1
+                // val tempChanged = ((i > 0) && (prev == null || kotlin.math.abs(temp - prev.y) >= changeThreshold))
+                val tempChanged = ((i > 0) && (prev == null || kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA[sIndex]))
+
                 val resyncExpired = (prev != null && (timestamp - prev.x) >= resyncIntervalMs)
 
                 if (tempChanged || resyncExpired) {
@@ -198,11 +203,31 @@ class PlotViewModel(
         publishJSON(listOf(message), 0)
     }
 
-    private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>, minX: Double) {
+    private fun attachOldData(currentSeriesList: MutableList<TelemetryDataPoint>,
+			      historySeriesList: MutableList<TelemetryDataPoint>,
+			      minX: Double) {
+        synchronized(currentSeriesList) {
+            if (historySeriesList.isEmpty()) return
+            val hCount = historySeriesList.size
+
+	    currentSeriesList.addAll(0,historySeriesList) // Prepend history to current
+
+            if (hCount > 0) {
+                val spanTimeMs = if (currentSeriesList.isNotEmpty())
+		    (currentSeriesList.last().x - currentSeriesList.first().x) else 0.0
+                Log.d("attachedOldData", "Attached $hCount points, "
+		      +NaaradUtils.parseMillisToTime(NaaradUtils.livePlotTimerange.toLong()*1000)
+		      +" currentPoints=${currentSeriesList.size},"
+		      +" spanTime="+NaaradUtils.parseMillisToTime(spanTimeMs.toLong()))
+            }
+        }
+    }
+
+    private fun pruneOldData(seriesList: MutableList<TelemetryDataPoint>,
+			     minX: Double) {
         synchronized(seriesList) {
             if (seriesList.isEmpty()) return
 
-            val timerangeSec = NaaradUtils.livePlotTimerange
             var prunedCount = 0
             while (seriesList.isNotEmpty() && seriesList.first().x < minX) {
                 seriesList.removeAt(0)
@@ -210,8 +235,12 @@ class PlotViewModel(
             }
 
             if (prunedCount > 0) {
-                val spanHours = if (seriesList.isNotEmpty()) (seriesList.last().x - seriesList.first().x) / 3600000.0 else 0.0
-                Log.d("pruneOldData", "Pruned $prunedCount points, livePlotTimerange=${timerangeSec}s (${timerangeSec / 3600.0}h), pointsRemaining=${seriesList.size}, spanHours=${"%.2f".format(spanHours)}h")
+                val spanTimeMs = if (seriesList.isNotEmpty())
+		    (seriesList.last().x - seriesList.first().x) else 0.0
+                Log.d("pruneOldData", "Pruned $prunedCount points, "
+		      +NaaradUtils.parseMillisToTime(NaaradUtils.livePlotTimerange.toLong()*1000)
+		      +" pointsRemaining=${seriesList.size},"
+		      +" spanTime="+NaaradUtils.parseMillisToTime(spanTimeMs.toLong()))
             }
         }
     }
