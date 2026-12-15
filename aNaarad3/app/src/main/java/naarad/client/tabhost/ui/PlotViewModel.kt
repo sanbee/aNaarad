@@ -36,6 +36,8 @@ import java.util.Collections
 
 data class TelemetryDataPoint(val x: Double, val y: Double)
 
+private val MIN_TEMP_DELTA = doubleArrayOf(0.3,0.1)
+
 data class PlotUiState(
     val plotUnit: String = "C",
     val themeMode: Int = 0,
@@ -59,7 +61,6 @@ class PlotViewModel(
     )
 
     private val lastRetainedBySeries = arrayOfNulls<TelemetryDataPoint>(2)
-    private val MIN_TEMP_DELTA = doubleArrayOf(0.3,0.1)
 
     init {
         val initialUnit = settingsRepository.getPreference("plotUnit", "C")
@@ -146,7 +147,7 @@ class PlotViewModel(
 
             try {
                 val json = JSONObject(jsonStr)
-                val (timestamp, temp, nodeid) = parseReading(json) ?: continue
+                var (timestamp, temp, nodeid) = parseReading(json) ?: continue
 
                 val sIndex = map[nodeid] ?: continue
                 if (sIndex !in nodeSeriesData.indices) continue
@@ -156,7 +157,25 @@ class PlotViewModel(
 		// var changeThreshold = 0.3 
 		// if (nodeid == 3) changeThreshold = 0.1
                 // val tempChanged = ((i > 0) && (prev == null || kotlin.math.abs(temp - prev.y) >= changeThreshold))
-                val tempChanged = ((i > 0) && (prev == null || kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA[sIndex]))
+                val tempChanged = ((i > 0) && ((prev == null) ||
+						   (if (kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA[sIndex])
+						   {
+						       true
+						   }
+						   else
+						   {
+							// val d = temp - prev.y
+							// if (kotlin.math.abs(d) > 1e-2) 
+							// {
+							//     val sign = d/kotlin.math.abs(d)
+							//     temp = temp - sign*kotlin.math.abs(d)
+							//     true
+							// }
+							// else
+							    false
+						    }
+						   )
+				   ))
 
                 val resyncExpired = (prev != null && (timestamp - prev.x) >= resyncIntervalMs)
 

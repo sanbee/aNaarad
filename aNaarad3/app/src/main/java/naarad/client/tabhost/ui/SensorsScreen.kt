@@ -115,11 +115,11 @@ fun SensorsScreen(
                 Text(text = "Node 3", color = textColor, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
             }
 
+            val timeFormat = remember {SimpleDateFormat("HH:mm:ss", Locale.getDefault())}
+            val dateFormat = remember {SimpleDateFormat("dd/MM", Locale.getDefault())}
             val bottomAxisValueFormatter = CartesianValueFormatter { _, x, _ ->
                 val timestampMs = plotViewModel.baseTimestamp + x
                 val date = Date(timestampMs.toLong())
-                val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                val dateFormat = SimpleDateFormat("dd/MM", Locale.getDefault())
                 timeFormat.format(date) + "\n" + dateFormat.format(date)
             }
 

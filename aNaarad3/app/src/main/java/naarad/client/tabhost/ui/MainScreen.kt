@@ -198,7 +198,7 @@ fun MainScreen(
 
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 2,
+                    beyondViewportPageCount = 1,
                     userScrollEnabled = app?.swipeState ?: true,
                     modifier = Modifier.fillMaxSize().weight(1f)
                 ) { page ->
