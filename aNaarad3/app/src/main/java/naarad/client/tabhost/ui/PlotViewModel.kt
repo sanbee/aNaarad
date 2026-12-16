@@ -173,7 +173,7 @@ class PlotViewModel(
             val resyncIntervalMs = NaaradUtils.livePlotReSyncTimescale * 1000.0
             val prev = retainedTracker[sIndex]
             val tempChanged = (prev == null || kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA[sIndex])
-            val resyncExpired = (prev != null && (timestamp - prev.x) >= resyncIntervalMs)
+            val resyncExpired = (prev != null && kotlin.math.abs(timestamp - prev.x) >= resyncIntervalMs)
 
             if (tempChanged || resyncExpired) {
                 retainedTracker[sIndex] = TelemetryDataPoint(timestamp, temp)
@@ -230,48 +230,33 @@ class PlotViewModel(
     }
 
     fun publishOldHistoryJSON(jsonList: List<String>) {
-        val tempSeries = arrayOf(
-            ArrayList<TelemetryDataPoint>(),
-            ArrayList<TelemetryDataPoint>()
-        )
         val oldRetainedTracker = arrayOfNulls<TelemetryDataPoint>(2)
+        val hCount = IntArray(nodeSeriesData.size)
 
-        for (message in jsonList) {
-            val result = processJsonMessage(message, oldRetainedTracker) ?: continue
+        // Process from newest-older packet down to oldest, prepending directly to index 0
+        for (i in jsonList.indices.reversed()) {
+            val result = processJsonMessage(jsonList[i], oldRetainedTracker) ?: continue
             val (sIndex, point) = result
-            tempSeries[sIndex].add(point)
-        }
-
-        var updated = false
-        for (i in nodeSeriesData.indices) {
-            if (tempSeries[i].isNotEmpty()) {
-                attachOldData(nodeSeriesData[i], tempSeries[i], 0.0)
-                updated = true
+            synchronized(nodeSeriesData[sIndex]) {
+                nodeSeriesData[sIndex].add(0, point)
+                hCount[sIndex]++
             }
         }
 
-        if (updated) {
+        if (hCount.any { it > 0 }) {
+            for (i in nodeSeriesData.indices) {
+                if (hCount[i] > 0) {
+                    val series = nodeSeriesData[i]
+                    synchronized(series) {
+                        val spanTimeMs = if (series.isNotEmpty()) (series.last().x - series.first().x) else 0.0
+                        Log.d("attachedOldData", "Attached ${hCount[i]} points, "
+                            + NaaradUtils.parseMillisToTime(NaaradUtils.livePlotTimerange.toLong() * 1000)
+                            + " currentPoints=${series.size},"
+                            + " spanTime=" + NaaradUtils.parseMillisToTime(spanTimeMs.toLong()))
+                    }
+                }
+            }
             pruneAllSeries()
-        }
-    }
-
-    private fun attachOldData(currentSeriesList: MutableList<TelemetryDataPoint>,
-			      historySeriesList: MutableList<TelemetryDataPoint>,
-			      minX: Double) {
-        synchronized(currentSeriesList) {
-            if (historySeriesList.isEmpty()) return
-            val hCount = historySeriesList.size
-
-	    currentSeriesList.addAll(0,historySeriesList) // Prepend history to current
-
-            if (hCount > 0) {
-                val spanTimeMs = if (currentSeriesList.isNotEmpty())
-		    (currentSeriesList.last().x - currentSeriesList.first().x) else 0.0
-                Log.d("attachedOldData", "Attached $hCount points, "
-		      +NaaradUtils.parseMillisToTime(NaaradUtils.livePlotTimerange.toLong()*1000)
-		      +" currentPoints=${currentSeriesList.size},"
-		      +" spanTime="+NaaradUtils.parseMillisToTime(spanTimeMs.toLong()))
-            }
         }
     }
 

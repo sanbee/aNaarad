@@ -26,14 +26,16 @@ The app communicates directly over local TCP sockets with a home telemetry serve
 ### 2. 📈 Sensors Tab (`SensorsScreen`)
 - **High-Performance Vico Plotting**: Native time-series telemetry plotting powered by **Vico Compose (v2.1.3)** with zero legacy View or Fragment overhead.
 - **Historical Data & Live Telemetry**: Automatically plots historical data upon startup and appends live telemetry readings seamlessly on ping timeout.
-- **Leftward Scrolling & Timerange Pruning**: Automatically pins newest points to the right edge and scrolls leftward, pruning entries older than `Plot Timerange` to optimize RAM usage.
+- **Dynamic Plot Expansion & Pruning**: 
+  - **Expansion**: Expanding `Plot Timerange` (e.g. `1d` $\rightarrow$ `2d`) queries older historical records from the server, extracts packets prior to current memory start via `extractOldHistoricalData()`, and prepends them to the left of the chart.
+  - **Pruning**: Shrinking `Plot Timerange` (e.g. `2d` $\rightarrow$ `2h`) or appending live data automatically prunes entries older than `Plot Timerange` from index 0 in linear $O(K)$ time without sorting overhead.
 - **Material 3 Clickable Y-Axis Button**: Tap the Material 3 Y-axis button (**"Temperature (C)"** / **"Temperature (F)"**) on the left side of the chart to toggle displayed plot units between °C and °F in real time.
 - **Sensors Tab Blinker**: Smoothly fades the Sensors tab title to **Green** and back to normal text color via `animateColorAsState` on new telemetry arrival.
 
 ### 3. ⚙️ Settings Tab (`SettingsScreen`)
 - **Server Connection**: Configure target server IP address and TCP port.
 - **Screen Orientation Lock**: Choose between **Landscape** (locks app in landscape mode), **Portrait** (locks app in portrait mode), or **Device** (follows physical device sensors). Default is **Landscape**.
-- **Flexible Time Inputs**: Configure `Ping Timeout`, `Plot Timerange`, and `ReSync Scale` using DHMS format inputs (e.g. `2d`, `1h30m20s`, `10m`, `45s`, `120`). Settings are saved persistently.
+- **IME Done Action Inputs**: Configure `Ping Timeout`, `Plot Timerange`, and `ReSync Scale` using DHMS format inputs (e.g. `2d`, `1h30m20s`, `10m`, `45s`, `120`). Input updates are held in local state while typing and fire setting change callbacks **only when Done is pressed** on the keyboard.
 - **Theme & Appearance**: Select **System**, **Light**, or **Dark** Theme Mode, or enable **Material You Dynamic Colors** (Android 12+).
 - **Power & Network Controls**: Toggle CPU wake locks and Wi-Fi locks to ensure continuous background polling.
 

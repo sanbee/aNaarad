@@ -90,16 +90,21 @@ app/src/main/java/naarad/client/tabhost/
   - `node_id`: Node ID (`1` or `3`).
   - `degc`: Temperature in °C.
   - `time`: Epoch timestamp.
-- **Replay & SharedFlow**: `NaaradSocketRepository` emits telemetry via `latestTelemetryFlow` and `historyDataFlow`. Accumulate multi-node history into combined lists before emitting to avoid buffer overwrites.
+- **Replay & SharedFlow**: `NaaradSocketRepository` emits live telemetry via `latestTelemetryFlow`, historical batches via `historyDataFlow`, and prepended older historical records via `oldHistoryDataFlow`.
+- **Process Context Fallback**: `NaaradUtils.isWifiConnected` uses `NaaradApp.instance` as fallback context so background socket initialization is 100% reliable on launch.
 
-### 4. Plotting Engine (Vico Compose v2.1.3)
+### 4. Plotting Engine & Data Stream Management (Vico Compose v2.1.3)
 - **Model Producer**: Driven by `PlotViewModel.modelProducer` (`CartesianChartModelProducer`).
 - **Series Protection**: Only pass non-empty series (`if (coords != null && coords.first.isNotEmpty())`) to `lineSeries { ... }` inside `runTransaction` to prevent Vico `Series can’t be empty` exceptions.
-- **Pruning**: Automatically trim data points older than `NaaradUtils.livePlotTimerange` relative to `globalMaxX`.
+- **Chronological Data Stream & $O(K)$ Pruning**:
+  - `nodeSeriesData` retains strict chronological ordering ($t_0 < t_1 < \dots < t_{\text{last}}$) without invoking expensive sorting.
+  - Live data appends to the end; `publishOldHistoryJSON()` prepends older historical data directly to index 0.
+  - `pruneAllSeries()` prunes entries older than `livePlotTimerange` from index 0 in linear $O(K)$ deque order.
+  - Expanding `plotTimerange` sets `historyFetchNeeded = true`, triggering `syncData()` to fetch, filter via `extractOldHistoricalData()`, and prepend older records.
 
-### 5. Focus & Pager Management
+### 5. Focus, Keyboard & Pager Management
 - **Startup Focus**: `MainScreen` uses `rememberPagerState(initialPage = 0)` to start on the **Controls** tab.
-- **Off-Screen Focus Prevention**: Off-screen pager pages use `.focusProperties { canFocus = pagerState.currentPage == page }` so text fields in `SettingsScreen` do not steal focus or open the soft keyboard on launch.
+- **IME Done Action**: Settings text fields (`plotTimerange`, `pingTimeout`, `reSyncTimescale`) update local state while typing and fire setting change callbacks **only when Done is pressed** on the keyboard (`ImeAction.Done`).
 
 ---
 
