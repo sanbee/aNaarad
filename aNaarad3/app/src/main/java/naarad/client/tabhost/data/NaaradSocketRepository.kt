@@ -44,7 +44,7 @@ class NaaradSocketRepository(
 ) {
     val sleeper = iSleepCO_ThreadSafe()
     var getLastPlotTimeMs: ((nodeId: Int) -> Long)? = null
-//    var getLastPlotTimeMs: ((nodeId: IntArray) -> Long)? = null
+    var getFirstPlotTimeMs: ((nodeId: Int) -> Long)? = null
 
     private val _latestTelemetryFlow = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 64)
     val latestTelemetryFlow: SharedFlow<String> = _latestTelemetryFlow.asSharedFlow()
@@ -52,10 +52,15 @@ class NaaradSocketRepository(
     private val _historyDataFlow = MutableSharedFlow<List<String>>(replay = 1, extraBufferCapacity = 64)
     val historyDataFlow: SharedFlow<List<String>> = _historyDataFlow.asSharedFlow()
 
+    private val _oldHistoryDataFlow = MutableSharedFlow<List<String>>(replay = 1, extraBufferCapacity = 64)
+    val oldHistoryDataFlow: SharedFlow<List<String>> = _oldHistoryDataFlow.asSharedFlow()
+
     private var allDone = false
     private var sensorJob: Job? = null
     private var activeSocket: Socket? = null
     private var wakeJob: Job? = null
+    private var previousTimerangeSec: Double = NaaradUtils.livePlotTimerange
+    private var historyFetchNeeded: Boolean = false
     
     fun abortSleeper() {
 	sleeper.abort()
@@ -78,6 +83,12 @@ class NaaradSocketRepository(
             settingsRepository.plotTimerangeFlow
 		.drop(1) // Drop the first emitted value -- this could be the one when the app starts
 		.collect { newRange ->
+		    val newSec = NaaradUtils.parseHmsToSeconds(newRange)
+		    if (newSec > previousTimerangeSec) {
+		        Log.d("NaaradSocketRepository", "plotTimerange expanded from ${previousTimerangeSec}s to ${newSec}s - requesting history fetch")
+		        historyFetchNeeded = true
+		    }
+		    previousTimerangeSec = newSec
 		    Log.d("NaaradSocketRepository", "plotTimerangeFlow updated to: $newRange - aborting sleeper")
 		    abortSleeper()
 		}
@@ -226,19 +237,15 @@ class NaaradSocketRepository(
 
     private fun extractOldHistoricalData(
         nodeHistMessages: List<String>,
-        firstPlotTimeMs: Long): List<String> {
+        firstPlotTimeMs: Long,
+        minTargetTimeMs: Long = 0L): List<String> {
         if (nodeHistMessages.isEmpty()) return emptyList()
 
         if (firstPlotTimeMs <= 0L) return nodeHistMessages
 
-        val nh = nodeHistMessages.indexOfFirst { msg ->
-            parseTimestampFromMessage(msg) < firstPlotTimeMs
-        }
-
-        return if (nh != -1) {
-            nodeHistMessages.subList(0,nh)
-        } else {
-            emptyList()
+        return nodeHistMessages.filter { msg ->
+            val t = parseTimestampFromMessage(msg)
+            t < firstPlotTimeMs && (minTargetTimeMs <= 0L || t >= minTargetTimeMs)
         }
     }
 
@@ -407,34 +414,56 @@ class NaaradSocketRepository(
                 val firstNode = keys[0]
 
                 val lastPlotTimeMs = getLastPlotTimeMs?.invoke(firstNode) ?: 0L
+                val firstPlotTimeMs = getFirstPlotTimeMs?.invoke(firstNode) ?: 0L
 
                 val timeDiffMs = latestTimeMs - lastPlotTimeMs
-		
-		// Check if plot resync timescale has expired, in which
-		// case append the missing data from historical records.
-		// naaradGetDataHistoryEngine() also emits the extracted
-		// missing data in the HistoryFlow.
-                if (lastPlotTimeMs > 0 && timeDiffMs > NaaradUtils.livePlotReSyncTimescale * 1000L) {
-                    //Log.d("syncData", "Gap of ${"%.2f".format(timeDiffMs / 60000F)}m > "
-                    Log.d("syncData", "Gap of ${NaaradUtils.parseMillisToTime(timeDiffMs)} > "
-                          +"${NaaradUtils.parseMillisToTime(NaaradUtils.livePlotReSyncTimescale.toLong() * 1000)} "
-                          +"for node $firstNode. Fetching history...")
+                val currentSpanMs = if (firstPlotTimeMs > 0L) (latestTimeMs - firstPlotTimeMs) else 0L
+                val targetTimerangeMs = (NaaradUtils.livePlotTimerange * 1000.0).toLong()
+
+                val resyncNeeded = (lastPlotTimeMs > 0L && timeDiffMs > NaaradUtils.livePlotReSyncTimescale * 1000L)
+                val oldHistoryNeeded = historyFetchNeeded && (firstPlotTimeMs > 0L && currentSpanMs < targetTimerangeMs)
+
+                if (resyncNeeded || oldHistoryNeeded) {
+                    historyFetchNeeded = false
+                    if (resyncNeeded) {
+                        Log.d("syncData", "Gap of ${NaaradUtils.parseMillisToTime(timeDiffMs)} > "
+                              + "${NaaradUtils.parseMillisToTime(NaaradUtils.livePlotReSyncTimescale.toLong() * 1000)} "
+                              + "for node $firstNode. Fetching history...")
+                    } else {
+                        Log.d("syncData", "Plot range expanded. Current span ${NaaradUtils.parseMillisToTime(currentSpanMs)} < "
+                              + "target plotTimerange ${NaaradUtils.parseMillisToTime(targetTimerangeMs)} "
+                              + "for node $firstNode. Fetching older history...")
+                    }
 
                     closeNaaradSocket()
                     val histSocket = openNaaradSocket(host, port, "syncData") ?: return
                     activeSocket = histSocket
 
-		    // naaradGetDataHistoryEngine() calls
-		    // extractNewHistoricalData() and if required,
-		    // calls _historyDataFlow.tryEmit(newHistory).
-                    val hmessages = naaradGetDataHistoryEngine(keys, histSocket, publish = true)
+                    if (resyncNeeded) {
+                        naaradGetDataHistoryEngine(keys, histSocket, publish = true)
+                    } else if (oldHistoryNeeded) {
+                        val hmessages = naaradGetDataHistoryEngine(keys, histSocket, publish = false)
+                        if (hmessages != null) {
+                            for (nodeid in keys) {
+                                val nodeHistMessages = hmessages.getOrNull(NaaradUtils.nodeID2NdxMap[nodeid] ?: 0) ?: ArrayList()
+                                val firstT = getFirstPlotTimeMs?.invoke(nodeid) ?: 0L
+
+                                if (nodeHistMessages.isNotEmpty()) {
+                                    val minTargetTimeMs = latestTimeMs - targetTimerangeMs
+                                    val oldHistory = extractOldHistoricalData(nodeHistMessages, firstT, minTargetTimeMs)
+                                    if (oldHistory.isNotEmpty()) {
+                                        Log.d("syncData", "Prepend ${oldHistory.size} older historical data points")
+                                        _oldHistoryDataFlow.tryEmit(ArrayList(oldHistory))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
-		// Also emit the current data in the TelemetryFlow.
                 for (m in messages) {
                     if (allDone || sensorJob?.isActive == false) break
-                    //if (NaaradUtils.hasValidJSON(m)) {// This is checked in getJSONStr()
-		    NaaradUtils.getJSONStr(m)?.let {jsonStr -> _latestTelemetryFlow.tryEmit(jsonStr)}
+                    NaaradUtils.getJSONStr(m)?.let { jsonStr -> _latestTelemetryFlow.tryEmit(jsonStr) }
                 }
             }
         } catch (e: Exception) {

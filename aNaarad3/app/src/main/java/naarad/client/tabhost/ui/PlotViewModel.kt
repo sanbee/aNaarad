@@ -89,6 +89,20 @@ class PlotViewModel(
             }
         }
 
+        socketRepository.getFirstPlotTimeMs = { nodeId ->
+            val seriesIndex = NaaradUtils.nodeID2NdxMap[nodeId]
+            if (seriesIndex != null && seriesIndex in nodeSeriesData.indices) {
+                val series = nodeSeriesData[seriesIndex]
+                synchronized(series) {
+                    series.firstOrNull()?.let { firstPoint ->
+                        (firstPoint.x + baseTimestamp).toLong()
+                    } ?: 0L
+                }
+            } else {
+                0L
+            }
+        }
+
         viewModelScope.launch {
             settingsRepository.themeModeFlow.collect { mode ->
                 _uiState.update { it.copy(themeMode = mode) }
@@ -118,6 +132,14 @@ class PlotViewModel(
                 }
             }
         }
+
+        viewModelScope.launch {
+            socketRepository.oldHistoryDataFlow.collect { jsonList ->
+                if (jsonList.isNotEmpty()) {
+                    publishOldHistoryJSON(jsonList)
+                }
+            }
+        }
     }
 
     private fun parseReading(json: JSONObject): Triple<Double, Double, Int>? {
@@ -136,67 +158,52 @@ class PlotViewModel(
         return Triple(timestamp, temp, nodeId)
     }
 
+    private fun processJsonMessage(
+        message: String,
+        retainedTracker: Array<TelemetryDataPoint?>
+    ): Pair<Int, TelemetryDataPoint>? {
+        val jsonStr = NaaradUtils.getJSONStr(message) ?: return null
+        return try {
+            val json = JSONObject(jsonStr)
+            val (timestamp, temp, nodeid) = parseReading(json) ?: return null
+            val map = NaaradUtils.nodeID2NdxMap
+            val sIndex = map[nodeid] ?: return null
+            if (sIndex !in nodeSeriesData.indices) return null
+
+            val resyncIntervalMs = NaaradUtils.livePlotReSyncTimescale * 1000.0
+            val prev = retainedTracker[sIndex]
+            val tempChanged = (prev == null || kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA[sIndex])
+            val resyncExpired = (prev != null && (timestamp - prev.x) >= resyncIntervalMs)
+
+            if (tempChanged || resyncExpired) {
+                retainedTracker[sIndex] = TelemetryDataPoint(timestamp, temp)
+                val relativeX = timestamp - baseTimestamp
+                val roundedRelativeX = kotlin.math.round(relativeX)
+                Pair(sIndex, TelemetryDataPoint(roundedRelativeX, temp))
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.d("PlotViewModel", "Error parsing JSON: ${e.message}")
+            null
+        }
+    }
+
     fun publishJSON(jsonList: List<String>, startIndex: Int = 0) {
-        val map = NaaradUtils.nodeID2NdxMap
-        val resyncIntervalMs = NaaradUtils.livePlotReSyncTimescale * 1000.0
         var updated = false
 
         for (i in startIndex until jsonList.size) {
-            val message = jsonList[i]
-            val jsonStr = NaaradUtils.getJSONStr(message) ?: continue
-
-            try {
-                val json = JSONObject(jsonStr)
-                var (timestamp, temp, nodeid) = parseReading(json) ?: continue
-
-                val sIndex = map[nodeid] ?: continue
-                if (sIndex !in nodeSeriesData.indices) continue
-
-                val prev = lastRetainedBySeries[sIndex]
-
-		// var changeThreshold = 0.3 
-		// if (nodeid == 3) changeThreshold = 0.1
-                // val tempChanged = ((i > 0) && (prev == null || kotlin.math.abs(temp - prev.y) >= changeThreshold))
-                val tempChanged = ((i > 0) && ((prev == null) ||
-						   (if (kotlin.math.abs(temp - prev.y) >= MIN_TEMP_DELTA[sIndex])
-						   {
-						       true
-						   }
-						   else
-						   {
-							// val d = temp - prev.y
-							// if (kotlin.math.abs(d) > 1e-2) 
-							// {
-							//     val sign = d/kotlin.math.abs(d)
-							//     temp = temp - sign*kotlin.math.abs(d)
-							//     true
-							// }
-							// else
-							    false
-						    }
-						   )
-				   ))
-
-                val resyncExpired = (prev != null && (timestamp - prev.x) >= resyncIntervalMs)
-
-                if (tempChanged || resyncExpired) {
-                    lastRetainedBySeries[sIndex] = TelemetryDataPoint(timestamp, temp)
-
-                    val relativeX = timestamp - baseTimestamp
-                    val roundedRelativeX = kotlin.math.round(relativeX)
-                    val point = TelemetryDataPoint(roundedRelativeX, temp)
-
-                    synchronized(nodeSeriesData[sIndex]) {
-                        nodeSeriesData[sIndex].add(point)
-                    }
-                    updated = true
-                }
-            } catch (e: Exception) {
-                Log.d("PlotViewModel", "Error parsing JSON: ${e.message}")
+            val result = processJsonMessage(jsonList[i], lastRetainedBySeries) ?: continue
+            val (sIndex, point) = result
+            synchronized(nodeSeriesData[sIndex]) {
+                nodeSeriesData[sIndex].add(point)
             }
+            updated = true
         }
 
-        pruneAllSeries()
+        if (updated) {
+            pruneAllSeries()
+        }
     }
 
     fun pruneAllSeries() {
@@ -220,6 +227,32 @@ class PlotViewModel(
 
     fun publishJSON(message: String) {
         publishJSON(listOf(message), 0)
+    }
+
+    fun publishOldHistoryJSON(jsonList: List<String>) {
+        val tempSeries = arrayOf(
+            ArrayList<TelemetryDataPoint>(),
+            ArrayList<TelemetryDataPoint>()
+        )
+        val oldRetainedTracker = arrayOfNulls<TelemetryDataPoint>(2)
+
+        for (message in jsonList) {
+            val result = processJsonMessage(message, oldRetainedTracker) ?: continue
+            val (sIndex, point) = result
+            tempSeries[sIndex].add(point)
+        }
+
+        var updated = false
+        for (i in nodeSeriesData.indices) {
+            if (tempSeries[i].isNotEmpty()) {
+                attachOldData(nodeSeriesData[i], tempSeries[i], 0.0)
+                updated = true
+            }
+        }
+
+        if (updated) {
+            pruneAllSeries()
+        }
     }
 
     private fun attachOldData(currentSeriesList: MutableList<TelemetryDataPoint>,

@@ -116,12 +116,6 @@ fun SettingsScreen(
                     value = pingTimeout,
                     onValueChange = { newValue ->
                         pingTimeout = newValue
-                        if (isCompleteDhmsString(newValue)) {
-                            val sec = NaaradUtils.parseHmsToSeconds(newValue)
-                            if (sec > 0.0) {
-                                onPingTimeoutChanged(newValue)
-                            }
-                        }
                     },
                     label = { Text("Ping Timeout") },
                     modifier = Modifier.weight(1f),
@@ -140,12 +134,6 @@ fun SettingsScreen(
                     value = plotTimerange,
                     onValueChange = { newValue ->
                         plotTimerange = newValue
-                        if (isCompleteDhmsString(newValue)) {
-                            val sec = NaaradUtils.parseHmsToSeconds(newValue)
-                            if (sec > 0.0) {
-                                onPlotTimerangeChanged(newValue)
-                            }
-                        }
                     },
                     label = { Text("Plot Range") },
                     modifier = Modifier.weight(1f),
@@ -164,12 +152,6 @@ fun SettingsScreen(
                     value = reSyncTimescale,
                     onValueChange = { newValue ->
                         reSyncTimescale = newValue
-                        if (isCompleteDhmsString(newValue)) {
-                            val sec = NaaradUtils.parseHmsToSeconds(newValue)
-                            if (sec > 0.0) {
-                                onReSyncTimescaleChanged(newValue)
-                            }
-                        }
                     },
                     label = { Text("ReSync Scale") },
                     modifier = Modifier.weight(1f),
