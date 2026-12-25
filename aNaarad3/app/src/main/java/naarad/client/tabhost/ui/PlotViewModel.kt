@@ -40,6 +40,7 @@ private val MIN_TEMP_DELTA = doubleArrayOf(0.3,0.1)
 
 data class PlotUiState(
     val plotUnit: String = "C",
+    val nodeOnlineStates: Map<Int, Boolean> = mapOf(1 to true, 3 to true),
     val themeMode: Int = 0,
     val dynamicColor: Boolean = true
 )
@@ -106,6 +107,11 @@ class PlotViewModel(
         viewModelScope.launch {
             settingsRepository.themeModeFlow.collect { mode ->
                 _uiState.update { it.copy(themeMode = mode) }
+            }
+        }
+        viewModelScope.launch {
+            socketRepository.nodeOnlineStateFlow.collect { onlineMap ->
+                _uiState.update { it.copy(nodeOnlineStates = onlineMap) }
             }
         }
         viewModelScope.launch {

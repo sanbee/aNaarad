@@ -31,6 +31,8 @@ data class SettingsUiState(
     val pingTimeout: String = "",
     val plotTimerange: String = "",
     val reSyncTimescale: String = "",
+    val offlineThreshold: String = "",
+    val wakeupGracePeriod: String = "",
     val wifiControl: Boolean = false,
     val wakeControl: Boolean = false,
     val themeMode: Int = 0,
@@ -47,7 +49,9 @@ class SettingsViewModel(
         val port: Int,
         val ping: String,
         val range: String,
-        val resync: String
+        val resync: String,
+        val offline: String,
+        val grace: String
     )
 
     private data class PreferenceSettings(
@@ -64,9 +68,19 @@ class SettingsViewModel(
             settingsRepository.serverPortFlow,
             settingsRepository.pingTimeoutFlow,
             settingsRepository.plotTimerangeFlow,
-            settingsRepository.reSyncTimescaleFlow
-        ) { name, port, ping, range, resync ->
-            NetworkSettings(name, port, ping, range, resync)
+            settingsRepository.reSyncTimescaleFlow,
+            settingsRepository.offlineThresholdFlow,
+            settingsRepository.wakeupGracePeriodFlow
+        ) { values ->
+            NetworkSettings(
+                values[0] as String,
+                values[1] as Int,
+                values[2] as String,
+                values[3] as String,
+                values[4] as String,
+                values[5] as String,
+                values[6] as String
+            )
         },
         combine(
             settingsRepository.wifiControlFlow,
@@ -84,6 +98,8 @@ class SettingsViewModel(
             pingTimeout = net.ping,
             plotTimerange = net.range,
             reSyncTimescale = net.resync,
+            offlineThreshold = net.offline,
+            wakeupGracePeriod = net.grace,
             wifiControl = pref.wifi,
             wakeControl = pref.wake,
             themeMode = pref.theme,
@@ -104,6 +120,8 @@ class SettingsViewModel(
     fun updatePingTimeout(value: String) = settingsRepository.updatePingTimeout(value)
     fun updatePlotTimerange(value: String) = settingsRepository.updatePlotTimerange(value)
     fun updateReSyncTimescale(value: String) = settingsRepository.updateReSyncTimescale(value)
+    fun updateOfflineThreshold(value: String) = settingsRepository.updateOfflineThreshold(value)
+    fun updateWakeupGracePeriod(value: String) = settingsRepository.updateWakeupGracePeriod(value)
     fun updateWifiControl(enabled: Boolean) = settingsRepository.updateWifiControl(enabled)
     fun updateWakeControl(enabled: Boolean) = settingsRepository.updateWakeControl(enabled)
     fun updateThemeMode(mode: Int) = settingsRepository.updateThemeMode(mode)

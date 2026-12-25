@@ -156,6 +156,8 @@ fun ControlScreen(
             val nodes = listOf(1, 3)
             for ((idx, nodeid) in nodes.withIndex()) {
                 val sensorData = uiState.sensorValues[nodeid]
+                val isOnline = uiState.nodeOnlineStates[nodeid] ?: true
+                val textColor = if (isOnline) ComposeColor.White else ComposeColor.Red
                 val tempVal = sensorData?.first ?: 20.0f
                 val unit = sensorData?.second ?: "C"
                 val displayTemp = if (unit == "F") tempVal * 9.0f / 5.0f + 32.0f else tempVal
@@ -214,7 +216,7 @@ fun ControlScreen(
                     Text(
                         text = textStr,
                         style = TextStyle(
-                            color = ComposeColor.White,
+                            color = textColor,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         ),

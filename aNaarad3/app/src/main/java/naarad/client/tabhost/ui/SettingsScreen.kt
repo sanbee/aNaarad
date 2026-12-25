@@ -69,6 +69,8 @@ fun SettingsScreen(
     onReSyncTimescaleChanged: (String) -> Unit = {},
     onWifiControlChanged: (Boolean) -> Unit = {},
     onWakeControlChanged: (Boolean) -> Unit = {},
+    onOfflineThresholdChanged: (String) -> Unit = {},
+    onWakeupGracePeriodChanged: (String) -> Unit = {},
     onSaveSettings: (String, String, String, String, String, Boolean, Boolean) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     var serverName by remember(uiState.serverName) { mutableStateOf(uiState.serverName) }
@@ -76,6 +78,8 @@ fun SettingsScreen(
     var pingTimeout by remember(uiState.pingTimeout) { mutableStateOf(uiState.pingTimeout) }
     var plotTimerange by remember(uiState.plotTimerange) { mutableStateOf(uiState.plotTimerange) }
     var reSyncTimescale by remember(uiState.reSyncTimescale) { mutableStateOf(uiState.reSyncTimescale) }
+    var offlineThreshold by remember(uiState.offlineThreshold) { mutableStateOf(uiState.offlineThreshold) }
+    var wakeupGracePeriod by remember(uiState.wakeupGracePeriod) { mutableStateOf(uiState.wakeupGracePeriod) }
     var wifiControl by remember(uiState.wifiControl) { mutableStateOf(uiState.wifiControl) }
     var wakeControl by remember(uiState.wakeControl) { mutableStateOf(uiState.wakeControl) }
 
@@ -344,6 +348,48 @@ fun SettingsScreen(
                     text = "Keep CPU + WiFi on in the background?",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+
+            // Offline Detection & Wakeup Grace Period (First-Class Time Configuration Entry Boxes)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = offlineThreshold,
+                    onValueChange = { newValue ->
+                        offlineThreshold = newValue
+                    },
+                    label = { Text("Offline Threshold") },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        keyboardController?.hide()
+                        val sec = NaaradUtils.parseHmsToSeconds(offlineThreshold)
+                        if (sec > 0.0) {
+                            onOfflineThresholdChanged(offlineThreshold)
+                        }
+                    })
+                )
+
+                OutlinedTextField(
+                    value = wakeupGracePeriod,
+                    onValueChange = { newValue ->
+                        wakeupGracePeriod = newValue
+                    },
+                    label = { Text("Wakeup Grace") },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        keyboardController?.hide()
+                        val sec = NaaradUtils.parseHmsToSeconds(wakeupGracePeriod)
+                        if (sec > 0.0) {
+                            onWakeupGracePeriodChanged(wakeupGracePeriod)
+                        }
+                    })
                 )
             }
 

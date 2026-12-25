@@ -22,8 +22,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import naarad.client.tabhost.NaaradUtils
@@ -54,6 +57,60 @@ class NaaradSocketRepository(
 
     private val _oldHistoryDataFlow = MutableSharedFlow<List<String>>(replay = 1, extraBufferCapacity = 64)
     val oldHistoryDataFlow: SharedFlow<List<String>> = _oldHistoryDataFlow.asSharedFlow()
+
+    private val _nodeOnlineStateFlow = MutableStateFlow<Map<Int, Boolean>>(mapOf(1 to true, 3 to true))
+    val nodeOnlineStateFlow: StateFlow<Map<Int, Boolean>> = _nodeOnlineStateFlow.asStateFlow()
+
+    private val nodeLastPacketTimeMs = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    @Volatile
+    private var isReconnecting = false
+    private var graceJob: Job? = null
+
+    fun recordNodeTimestamp(nodeId: Int, timestampMs: Long) {
+        if (nodeId > 0 && timestampMs > 0L) {
+            val existing = nodeLastPacketTimeMs[nodeId] ?: 0L
+            if (timestampMs > existing) {
+                nodeLastPacketTimeMs[nodeId] = timestampMs
+            }
+        }
+        evaluateNodeStaleness()
+    }
+
+    fun evaluateNodeStaleness() {
+        val now = System.currentTimeMillis()
+        val thresholdMs = (NaaradUtils.liveOfflineThreshold * 1000.0).toLong().coerceAtLeast(5000L)
+        val currentMap = _nodeOnlineStateFlow.value.toMutableMap()
+        var changed = false
+
+        val keys = NaaradUtils.getKeysAsArray(NaaradUtils.nodeID2NdxMap)
+        for (nodeid in keys) {
+            val lastPktTime = nodeLastPacketTimeMs[nodeid] ?: 0L
+            val isOnline = if (isReconnecting || lastPktTime <= 0L) {
+                true
+            } else {
+                (now - lastPktTime) <= thresholdMs
+            }
+            if (currentMap[nodeid] != isOnline) {
+                currentMap[nodeid] = isOnline
+                changed = true
+            }
+        }
+        if (changed) {
+            _nodeOnlineStateFlow.value = currentMap
+            Log.d("NaaradSocketRepository", "nodeOnlineStateFlow updated: $currentMap")
+        }
+    }
+
+    fun triggerWakeupGracePeriod() {
+        isReconnecting = true
+        graceJob?.cancel()
+        graceJob = applicationScope.launch {
+            val graceMs = (NaaradUtils.liveWakeupGracePeriod * 1000.0).toLong().coerceAtLeast(1000L)
+            delay(graceMs)
+            isReconnecting = false
+            evaluateNodeStaleness()
+        }
+    }
 
     private var allDone = false
     private var sensorJob: Job? = null
@@ -96,6 +153,7 @@ class NaaradSocketRepository(
     }
 
     fun onScreenWake() {
+        triggerWakeupGracePeriod()
         wakeJob?.cancel()
         wakeJob = applicationScope.launch {
             closeNaaradSocket() // Clears the stale pre-sleep activeSocket reference
@@ -105,12 +163,9 @@ class NaaradSocketRepository(
         }
     }
 
-    // fun onScreenWake() {
-    //     sleeper.abort()
-    // }
-
     fun startEngine() {
         allDone = false
+        triggerWakeupGracePeriod()
         sensorJob?.cancel()
         sensorJob = applicationScope.launch(Dispatchers.IO) {
             doInBackground()
@@ -313,16 +368,18 @@ class NaaradSocketRepository(
 			// }
                     }
                     //val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
-		    val lastValidMsg = messagesArray[i].lastOrNull { NaaradUtils.hasValidJSON(it) }
+                    val lastValidMsg = messagesArray[i].lastOrNull { NaaradUtils.hasValidJSON(it) }
                     if (lastValidMsg != null) {
                         try {
-                            // val jsonStart = lastValidMsg.indexOf('{')
-                            // val jsonEnd = lastValidMsg.lastIndexOf('}')
-                            // if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                            //     val jsonStr = lastValidMsg.substring(jsonStart, jsonEnd + 1)
-			    NaaradUtils.getJSONStr(lastValidMsg)?.let { jsonStr ->
+                            NaaradUtils.getJSONStr(lastValidMsg)?.let { jsonStr ->
+                                val json = JSONObject(jsonStr)
+                                val nodeId = json.optInt("node_id", -1)
+                                val pktTime = parseTimestampFromMessage(lastValidMsg)
+                                if (nodeId > 0 && pktTime > 0L) {
+                                    recordNodeTimestamp(nodeId, pktTime)
+                                }
                                 _latestTelemetryFlow.tryEmit(jsonStr)
-			    }
+                            }
                         } catch (e: Exception) {
                             Log.d("NaaradSocketRepository", "Error parsing JSON: ${e.message}")
                         }
@@ -463,7 +520,17 @@ class NaaradSocketRepository(
 
                 for (m in messages) {
                     if (allDone || sensorJob?.isActive == false) break
-                    NaaradUtils.getJSONStr(m)?.let { jsonStr -> _latestTelemetryFlow.tryEmit(jsonStr) }
+                    NaaradUtils.getJSONStr(m)?.let { jsonStr ->
+                        try {
+                            val json = JSONObject(jsonStr)
+                            val nodeId = json.optInt("node_id", -1)
+                            val pktTime = parseTimestampFromMessage(m)
+                            if (nodeId > 0 && pktTime > 0L) {
+                                recordNodeTimestamp(nodeId, pktTime)
+                            }
+                        } catch (ignored: Exception) {}
+                        _latestTelemetryFlow.tryEmit(jsonStr)
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -494,6 +561,7 @@ class NaaradSocketRepository(
 
             if (allDone || sensorJob?.isActive == false) break
             syncData(keys)
+            evaluateNodeStaleness()
         }
     }
 }

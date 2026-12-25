@@ -41,6 +41,8 @@ object NaaradUtils {
     const val DEFAULT_PLOTTIMERANGE   = "2d"
     const val DEFAULT_RESYNCTIMESCALE = "30m"
     const val DEFAULT_PINGTIMEOUT     = "1m"
+    const val DEFAULT_OFFLINETHRESHOLD = "3m"
+    const val DEFAULT_WAKEUPGRACEPERIOD = "3s"
     
     var prefs: SharedPreferences? = null
     var nodeID2Ndx: java.util.HashMap<Int?, Int?>? = null
@@ -112,6 +114,44 @@ object NaaradUtils {
         }
 
     // ----------------------------------------------------------------------
+    // Offline detection threshold in seconds
+    var liveOfflineThreshold: Double = currentOfflineThreshold
+
+    var currentOfflineThresholdStr: String
+        get() = getPreference("offlineThreshold", DEFAULT_OFFLINETHRESHOLD)
+        set(value) {
+            val newVal = parseHmsToSeconds(value)
+            if (liveOfflineThreshold != newVal) {
+                setPreference("offlineThreshold", value)
+                liveOfflineThreshold = newVal
+            }
+        }
+    var currentOfflineThreshold: Double
+        get() = parseHmsToSeconds(currentOfflineThresholdStr)
+        set(value) {
+            liveOfflineThreshold = value
+        }
+
+    // ----------------------------------------------------------------------
+    // Wakeup grace period in seconds
+    var liveWakeupGracePeriod: Double = currentWakeupGracePeriod
+
+    var currentWakeupGracePeriodStr: String
+        get() = getPreference("wakeupGracePeriod", DEFAULT_WAKEUPGRACEPERIOD)
+        set(value) {
+            val newVal = parseHmsToSeconds(value)
+            if (liveWakeupGracePeriod != newVal) {
+                setPreference("wakeupGracePeriod", value)
+                liveWakeupGracePeriod = newVal
+            }
+        }
+    var currentWakeupGracePeriod: Double
+        get() = parseHmsToSeconds(currentWakeupGracePeriodStr)
+        set(value) {
+            liveWakeupGracePeriod = value
+        }
+
+    // ----------------------------------------------------------------------
     var serverName: String
         get() {
             return getPreference("serverName", DEFAULT_SERVER)
@@ -168,6 +208,8 @@ object NaaradUtils {
         currentPlotTimerangeStr = p.getString("plotTimerange", DEFAULT_PLOTTIMERANGE) ?: DEFAULT_PLOTTIMERANGE
         currentPlotReSyncTimescaleStr = p.getString("reSyncTimescale", DEFAULT_RESYNCTIMESCALE) ?: DEFAULT_RESYNCTIMESCALE
         currentPingTimeoutStr = p.getString("pingTimeout", DEFAULT_PINGTIMEOUT) ?: DEFAULT_PINGTIMEOUT
+        currentOfflineThresholdStr = p.getString("offlineThreshold", DEFAULT_OFFLINETHRESHOLD) ?: DEFAULT_OFFLINETHRESHOLD
+        currentWakeupGracePeriodStr = p.getString("wakeupGracePeriod", DEFAULT_WAKEUPGRACEPERIOD) ?: DEFAULT_WAKEUPGRACEPERIOD
         serverName = p.getString("serverName", DEFAULT_SERVER) ?: DEFAULT_SERVER
         serverPort = p.getInt("serverPort", DEFAULT_PORT)
     }

@@ -44,6 +44,7 @@ data class ControlUiState(
         Offset(275f, 35f)
     ),
     val sensorValues: Map<Int, Pair<Float, String>> = emptyMap(),
+    val nodeOnlineStates: Map<Int, Boolean> = mapOf(1 to true, 3 to true),
     val themeMode: Int = 0,
     val dynamicColor: Boolean = true,
     val errorMessage: String? = null
@@ -71,6 +72,11 @@ class ControlViewModel(
                 for (jsonStr in historyList) {
                     setSensorValues(jsonStr)
                 }
+            }
+        }
+        viewModelScope.launch {
+            socketRepository.nodeOnlineStateFlow.collect { onlineMap ->
+                _uiState.update { it.copy(nodeOnlineStates = onlineMap) }
             }
         }
         viewModelScope.launch {

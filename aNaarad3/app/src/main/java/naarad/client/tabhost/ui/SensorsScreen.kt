@@ -98,6 +98,12 @@ fun SensorsScreen(
         color = bgColor
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
+            val node1Online = uiState.nodeOnlineStates[1] ?: true
+            val node3Online = uiState.nodeOnlineStates[3] ?: true
+
+            val node1Color = if (node1Online) textColor else Color.Red
+            val node3Color = if (node3Online) textColor else Color.Red
+
             // Legend
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -106,13 +112,13 @@ fun SensorsScreen(
             ) {
                 Box(modifier = Modifier.size(8.dp).background(Color(0xFF4CAF50)))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "Node 1", color = textColor, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
+                Text(text = "Node 1", color = node1Color, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
 
                 Spacer(modifier = Modifier.width(24.dp))
 
                 Box(modifier = Modifier.size(8.dp).background(Color(0xFF2196F3)))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "Node 3", color = textColor, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
+                Text(text = "Node 3", color = node3Color, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
             }
 
             val timeFormat = remember {SimpleDateFormat("HH:mm:ss", Locale.getDefault())}

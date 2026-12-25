@@ -232,6 +232,8 @@ fun MainScreen(
                                 onPingTimeoutChanged = { value -> settingsViewModel.updatePingTimeout(value) },
                                 onPlotTimerangeChanged = { value -> settingsViewModel.updatePlotTimerange(value) },
                                 onReSyncTimescaleChanged = { value -> settingsViewModel.updateReSyncTimescale(value) },
+                                onOfflineThresholdChanged = { value -> settingsViewModel.updateOfflineThreshold(value) },
+                                onWakeupGracePeriodChanged = { value -> settingsViewModel.updateWakeupGracePeriod(value) },
                                 onWifiControlChanged = { enabled -> settingsViewModel.updateWifiControl(enabled) },
                                 onWakeControlChanged = { enabled -> settingsViewModel.updateWakeControl(enabled) },
                                 onSaveSettings = { name, portStr, pingTO, plotRange, reSyncScale, wifiOn, wakeOn ->

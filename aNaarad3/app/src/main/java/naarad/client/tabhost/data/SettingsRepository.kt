@@ -43,6 +43,12 @@ class SettingsRepository(context: Context) {
     private val _reSyncTimescaleFlow = MutableStateFlow(prefs.getString("reSyncTimescale", NaaradUtils.DEFAULT_RESYNCTIMESCALE) ?: NaaradUtils.DEFAULT_RESYNCTIMESCALE)
     val reSyncTimescaleFlow: StateFlow<String> = _reSyncTimescaleFlow.asStateFlow()
 
+    private val _offlineThresholdFlow = MutableStateFlow(prefs.getString("offlineThreshold", NaaradUtils.DEFAULT_OFFLINETHRESHOLD) ?: NaaradUtils.DEFAULT_OFFLINETHRESHOLD)
+    val offlineThresholdFlow: StateFlow<String> = _offlineThresholdFlow.asStateFlow()
+
+    private val _wakeupGracePeriodFlow = MutableStateFlow(prefs.getString("wakeupGracePeriod", NaaradUtils.DEFAULT_WAKEUPGRACEPERIOD) ?: NaaradUtils.DEFAULT_WAKEUPGRACEPERIOD)
+    val wakeupGracePeriodFlow: StateFlow<String> = _wakeupGracePeriodFlow.asStateFlow()
+
     private val _wifiControlFlow = MutableStateFlow(prefs.getInt("wifiControl", 0) == 1)
     val wifiControlFlow: StateFlow<Boolean> = _wifiControlFlow.asStateFlow()
 
@@ -99,6 +105,24 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString("reSyncTimescale", value).apply()
             NaaradUtils.currentPlotReSyncTimescaleStr = value
             _reSyncTimescaleFlow.value = value
+        }
+    }
+
+    fun updateOfflineThreshold(value: String) {
+        val sec = NaaradUtils.parseHmsToSeconds(value)
+        if (sec > 0.0) {
+            prefs.edit().putString("offlineThreshold", value).apply()
+            NaaradUtils.currentOfflineThresholdStr = value
+            _offlineThresholdFlow.value = value
+        }
+    }
+
+    fun updateWakeupGracePeriod(value: String) {
+        val sec = NaaradUtils.parseHmsToSeconds(value)
+        if (sec > 0.0) {
+            prefs.edit().putString("wakeupGracePeriod", value).apply()
+            NaaradUtils.currentWakeupGracePeriodStr = value
+            _wakeupGracePeriodFlow.value = value
         }
     }
 
