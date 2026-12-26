@@ -58,7 +58,7 @@ class NaaradSocketRepository(
     private val _oldHistoryDataFlow = MutableSharedFlow<List<String>>(replay = 1, extraBufferCapacity = 64)
     val oldHistoryDataFlow: SharedFlow<List<String>> = _oldHistoryDataFlow.asSharedFlow()
 
-    private val _nodeOnlineStateFlow = MutableStateFlow<Map<Int, Boolean>>(mapOf(1 to true, 3 to true))
+    private val _nodeOnlineStateFlow = MutableStateFlow<Map<Int, Boolean>>(NaaradUtils.defaultNodeOnlineMap)
     val nodeOnlineStateFlow: StateFlow<Map<Int, Boolean>> = _nodeOnlineStateFlow.asStateFlow()
 
     private val nodeLastPacketTimeMs = java.util.concurrent.ConcurrentHashMap<Int, Long>()
@@ -82,8 +82,8 @@ class NaaradSocketRepository(
         val currentMap = _nodeOnlineStateFlow.value.toMutableMap()
         var changed = false
 
-        val keys = NaaradUtils.getKeysAsArray(NaaradUtils.nodeID2NdxMap)
-        for (nodeid in keys) {
+        val nodeIds = NaaradUtils.nodeID2NdxMap.keys.filterNotNull()
+        for (nodeid in nodeIds) {
             val lastPktTime = nodeLastPacketTimeMs[nodeid] ?: 0L
             val isOnline = if (isReconnecting || lastPktTime <= 0L) {
                 true
@@ -250,26 +250,78 @@ class NaaradSocketRepository(
         activeSocket = null
     }
 
+    // A faster drop-in replacement that does not parses the entire
+    // string to construct JSONObject just to extract the "time" field
+    // (no expensive heap allocations that triggeres GC).  This does
+    // have a little parser for parsing "time" value...could be a
+    // problem for some unknown edge-cases.  If that happens, use the
+    // commented version below.
     private fun parseTimestampFromMessage(message: String): Long {
-	val nowMilliS = System.currentTimeMillis()
-        return try {
-            // val jsonStart = message.indexOf('{')
-            // val jsonEnd = message.lastIndexOf('}')
-            // if (jsonStart >= 0 && jsonEnd > jsonStart) {
-            //     val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
-	    NaaradUtils.getJSONStr(message)?.let { jsonStr ->
-		val json = JSONObject(jsonStr)
-                var timestamp = json.optDouble("time", System.currentTimeMillis().toDouble())
-                if (timestamp > 0 && timestamp < 10_000_000_000.0) {
-                    timestamp *= 1000.0
-                }
-                timestamp.toLong()
-            } ?: nowMilliS
-	    //else {
-        } catch (e: Exception) {
-	    nowMilliS
-        }
+	val open = message.indexOf('{')
+	if (open >= 0) {
+            val keyIdx = message.indexOf("\"time\"", open + 1)
+            if (keyIdx >= 0) {
+		var p = keyIdx + 6
+		val len = message.length
+		while (p < len && message[p] == ' ') p++
+		if (p < len && message[p] == ':') {
+                    p++
+                    while (p < len && message[p] == ' ') p++
+                    if (p < len && message[p] in '0'..'9') {
+			var intPart = 0L
+			var digits = 0
+			while (p < len) {
+                            val c = message[p]
+                            if (c in '0'..'9') {
+				intPart = intPart * 10L + (c - '0')
+				digits++
+				p++
+                            } else {
+				break
+                            }
+			}
+			val next = if (p < len) message[p] else '}'
+			// Fast path: 11..15 digit millisecond value (with or without decimal fraction, no exponent)
+			if (digits in 11..15 && (next == '.' || next == ',' || next == '}' || next == ' ')) {
+                            return intPart
+			}
+                    }
+                    // Fallback for seconds (< 10_000_000_000), scientific notation, negative, or quoted values
+                    return try {
+			val nowMs = System.currentTimeMillis()
+			NaaradUtils.getJSONStr(message)?.let { jsonStr ->
+                            var ts = JSONObject(jsonStr).optDouble("time", nowMs.toDouble())
+                            if (ts > 0.0 && ts < 10_000_000_000.0) ts *= 1000.0
+                            ts.toLong()
+			} ?: nowMs
+                    } catch (e: Exception) {
+			System.currentTimeMillis()
+                    }
+		}
+            }
+	}
+	return System.currentTimeMillis()
     }
+    // private fun parseTimestampFromMessage(message: String): Long {
+    // 	val nowMilliS = System.currentTimeMillis()
+    //     return try {
+    //         // val jsonStart = message.indexOf('{')
+    //         // val jsonEnd = message.lastIndexOf('}')
+    //         // if (jsonStart >= 0 && jsonEnd > jsonStart) {
+    //         //     val json = JSONObject(message.substring(jsonStart, jsonEnd + 1))
+    // 	    NaaradUtils.getJSONStr(message)?.let { jsonStr ->
+    // 		val json = JSONObject(jsonStr)
+    //             var timestamp = json.optDouble("time", System.currentTimeMillis().toDouble())
+    //             if (timestamp > 0 && timestamp < 10_000_000_000.0) {
+    //                 timestamp *= 1000.0
+    //             }
+    //             timestamp.toLong()
+    //         } ?: nowMilliS
+    // 	    //else {
+    //     } catch (e: Exception) {
+    // 	    nowMilliS
+    //     }
+    // }
 
     // @OptIn(ExperimentalTime::class)
     // private fun parseTimestampFromMessage(message: String): Long {
@@ -367,9 +419,10 @@ class NaaradSocketRepository(
 			// 	Log.d("historyData:",m)
 			// }
                     }
-                    //val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
-                    val lastValidMsg = messagesArray[i].lastOrNull { NaaradUtils.hasValidJSON(it) }
-                    if (lastValidMsg != null) {
+		    val messages = messagesArray[i]
+                    for (idx in messages.lastIndex downTo 0) {
+                        val lastValidMsg = messages[idx]
+                        if (!NaaradUtils.hasValidJSON(lastValidMsg)) continue
                         try {
                             NaaradUtils.getJSONStr(lastValidMsg)?.let { jsonStr ->
                                 val json = JSONObject(jsonStr)
@@ -383,7 +436,26 @@ class NaaradSocketRepository(
                         } catch (e: Exception) {
                             Log.d("NaaradSocketRepository", "Error parsing JSON: ${e.message}")
                         }
+                        break
                     }
+
+                    //val lastValidMsg = messagesArray[i].lastOrNull { it.contains("{") }
+                    // val lastValidMsg = messagesArray[i].lastOrNull { NaaradUtils.hasValidJSON(it) }
+                    // if (lastValidMsg != null) {
+                    //     try {
+                    //         NaaradUtils.getJSONStr(lastValidMsg)?.let { jsonStr ->
+                    //             val json = JSONObject(jsonStr)
+                    //             val nodeId = json.optInt("node_id", -1)
+                    //             val pktTime = parseTimestampFromMessage(lastValidMsg)
+                    //             if (nodeId > 0 && pktTime > 0L) {
+                    //                 recordNodeTimestamp(nodeId, pktTime)
+                    //             }
+                    //             _latestTelemetryFlow.tryEmit(jsonStr)
+                    //         }
+                    //     } catch (e: Exception) {
+                    //         Log.d("NaaradSocketRepository", "Error parsing JSON: ${e.message}")
+                    //     }
+                    // }
                 }
             }
 
@@ -404,13 +476,16 @@ class NaaradSocketRepository(
 
             NaaradUtils.naaradWriter(mySocWriter, message = "NaaradApp_GetCurrentDataEngine")
 
+	    // This loop may be optimized (gets called every
+	    // pingTimeout...or whenever the abortSleeper() is called)
             for (i in keys.indices) {
                 if (allDone || sensorJob?.isActive == false) break
                 NaaradUtils.naaradWriter(mySocWriter, "getcpkt ${keys[i]}")
                 val message = NaaradUtils.naaradReader(mySocReader, tag = "getcpkt")
 
                 if (message.isNotEmpty()) {
-                    if (NaaradUtils.hasValidJSON(message) && publish) {
+                    //if (NaaradUtils.hasValidJSON(message) && publish) {
+		    if (publish) {
                         try {
                             // val jsonStart = message.indexOf('{')
                             // val jsonEnd = message.lastIndexOf('}')

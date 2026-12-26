@@ -45,7 +45,6 @@ object NaaradUtils {
     const val DEFAULT_WAKEUPGRACEPERIOD = "3s"
     
     var prefs: SharedPreferences? = null
-    var nodeID2Ndx: java.util.HashMap<Int?, Int?>? = null
 
     // ----------------------------------------------------------------------
     // Default time range of 30 min (in seconds)
@@ -221,29 +220,43 @@ object NaaradUtils {
     // due diligence and emits a message containing a valid JSON
     // string bracketed by the delimiters.
     //
-    fun hasValidJSON(message: String): Boolean
-    {
-        return ((message.contains("{")) && (message.contains("}")))
+    // Optimized version: Uses char literals and scanning for '}'
+    // starts beyond the location of '{'
+    fun hasValidJSON(message: String): Boolean {
+	val openIndex = message.indexOf('{')
+	return openIndex >= 0 && message.indexOf('}', openIndex + 1) >= 0
     }
+
+    // fun hasValidJSON(message: String): Boolean
+    // {
+    //     return ((message.contains('{')) && (message.contains('}')))
+    // }
     //
     //---------------------------------------------------------------------------------------------
     //
-    fun getJSONStr(message: String) : String?
-    {
-	var jsonStr : String? = null
-        if (hasValidJSON(message)) {
-	    // Start and end determination is necessary since meta
-	    // information may be present before the JSON string in
-	    // the message.
-            val jsonStart = message.indexOf('{')
-            val jsonEnd = message.lastIndexOf('}')
-            if (jsonStart >= 0 && jsonEnd > jsonStart)
-	    {
-		jsonStr = message.substring(jsonStart, jsonEnd + 1)
-	    }
-	}
-	return jsonStr
+    fun getJSONStr(message: String): String? {
+	val jsonStart = message.indexOf('{')
+	if (jsonStart < 0) return null
+	val jsonEnd = message.lastIndexOf('}')
+	return if (jsonEnd > jsonStart) message.substring(jsonStart, jsonEnd + 1) else null
     }
+
+    // fun getJSONStr(message: String) : String?
+    // {
+    // 	var jsonStr : String? = null
+    //     if (hasValidJSON(message)) {
+    // 	    // Start and end determination is necessary since meta
+    // 	    // information may be present before the JSON string in
+    // 	    // the message.
+    //         val jsonStart = message.indexOf('{')
+    //         val jsonEnd = message.lastIndexOf('}')
+    //         if (jsonStart >= 0 && jsonEnd > jsonStart)
+    // 	    {
+    // 		jsonStr = message.substring(jsonStart, jsonEnd + 1)
+    // 	    }
+    // 	}
+    // 	return jsonStr
+    // }
     //
     //---------------------------------------------------------------------------------------------
     //
@@ -305,14 +318,33 @@ object NaaradUtils {
     //
     //---------------------------------------------------------------------------------------------
     //
-    val nodeID2NdxMap: HashMap<Int?, Int?>
-        get() {
-            val map = HashMap<Int?, Int?>()
-            map[1] = 0
-            map[3] = 1
-            nodeID2Ndx = map
-            return map
-        }
+    // Improved over existing version below
+    //
+    val nodeID2NdxMap: HashMap<Int?, Int?> = hashMapOf(
+	// NodeID to Index
+	1 to 0,
+	3 to 1,
+    )
+
+    val defaultNodeOnlineMap: Map<Int, Boolean> =
+	nodeID2NdxMap.keys.filterNotNull().associateWith { true }
+
+    //
+    // Keeping this version since this returns live values, which
+    // _may_ be useful if we ever programmatically modify the HashMap
+    // in realtime.
+    //
+    // val nodeID2NdxMap: HashMap<Int?, Int?>
+    //     get() {
+    //         val map = HashMap<Int?, Int?>()
+    //         map[1] = 0
+    //         map[3] = 1
+    //         nodeID2Ndx = map
+    //         return map
+    //     }
+    //
+    // val defaultNodeOnlineMap: Map<Int, Boolean>
+    //     get() = nodeID2NdxMap.keys.filterNotNull().associateWith { true }
     //
     //---------------------------------------------------------------------------------------------
     //
