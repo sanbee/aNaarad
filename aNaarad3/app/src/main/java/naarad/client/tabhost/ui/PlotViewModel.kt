@@ -40,6 +40,8 @@ private val MIN_TEMP_DELTA = doubleArrayOf(0.3,0.1)
 
 data class PlotUiState(
     val plotUnit: String = "C",
+    /** Active plot timerange setting (e.g., "2d", "1d") observed by SensorsScreen for reactive zoom resets. */
+    val plotTimerange: String = NaaradUtils.DEFAULT_PLOTTIMERANGE,
     val nodeOnlineStates: Map<Int, Boolean> = NaaradUtils.defaultNodeOnlineMap,
     val themeMode: Int = 0,
     val dynamicColor: Boolean = true
@@ -119,8 +121,11 @@ class PlotViewModel(
                 _uiState.update { it.copy(dynamicColor = enabled) }
             }
         }
+        // Updates plotTimerange in PlotUiState to trigger reactive UI zoom resets in SensorsScreen,
+        // and immediately prunes in-memory series data down to the new plotTimerange setting.
         viewModelScope.launch {
-            settingsRepository.plotTimerangeFlow.collect { _ ->
+            settingsRepository.plotTimerangeFlow.collect { range ->
+                _uiState.update { it.copy(plotTimerange = range) }
                 pruneAllSeries()
             }
         }

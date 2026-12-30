@@ -17,6 +17,7 @@
 
 package naarad.client.tabhost.ui
 
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -217,6 +218,24 @@ fun SensorsScreen(
                     )
                 }
 
+                // Keying (zoomState, scrollState) with uiState.plotTimerange guarantees two rules:
+                // 1. While plotTimerange is constant (e.g. "2d"), key("2d") preserves the exact same zoomState and scrollState objects.
+                //    Any manual pinch-zoom level or scroll offset set by the user is 100% maintained across live telemetry pings.
+                // 2. When plotTimerange is modified in Settings (e.g. "2d" -> "1d"), key("1d") detects the change,
+                //    discards old manual zoom/scroll states, and instantiates fresh VicoZoomState (Zoom.Content)
+                //    and VicoScrollState (Scroll.Absolute.End). This displays 100% of all data for the new range on screen.
+                val (zoomState, scrollState) = key(uiState.plotTimerange) {
+                    rememberVicoZoomState(
+                        zoomEnabled = true,
+                        initialZoom = Zoom.Content
+                    ) to rememberVicoScrollState(
+                        scrollEnabled = true,
+                        initialScroll = Scroll.Absolute.End,
+                        autoScrollCondition = AutoScrollCondition { _, _ -> true }
+                    )
+                }
+
+
                 CartesianChartHost(
                     chart = chart,
                     animationSpec = null,
@@ -227,7 +246,7 @@ fun SensorsScreen(
                         initialScroll = Scroll.Absolute.End,
                         autoScrollCondition = AutoScrollCondition { _, _ -> true }
                     ),
-                    zoomState = rememberVicoZoomState(zoomEnabled = true, initialZoom = remember { Zoom.Content })
+                    zoomState = zoomState
                 )
             }
         }
