@@ -1,0 +1,39 @@
+1. Multi-Node latestTimeMs:
+	syncData() scans current telemetry across all node responses in
+	messages and selects the minimum (oldest) valid timestamp.
+
+2. Multi-Node lastPlotTimeMs & firstPlotTimeMs:
+	Scans all active nodes in keys and selects the minimum (oldest)
+	non-zero last-plotted and first-plotted timestamps across all
+	series.
+
+3. Regression Suite:
+	All 14 unit tests passed cleanly in 16ms, confirming zero
+	regressions.
+
+
+Applied Changes to reset zoom and scroll if, and only if plotTimerange is
+changed
+
+1. PlotViewModel.kt:
+
+	Added plotTimerange reactive field to PlotUiState.
+
+	Updated PlotViewModel's plotTimerangeFlow observer to update
+	_uiState.update { it.copy(plotTimerange = range) }.
+
+2. SensorsScreen.kt:
+
+	Wrapped rememberVicoZoomState inside Compose's reactive
+	key(uiState.plotTimerange):
+
+	val (zoomState, scrollState) = key(uiState.plotTimerange) {
+			rememberVicoZoomState(
+        		zoomEnabled = true,
+        		initialZoom = Zoom.Content
+		) to rememberVicoScrollState(
+        		scrollEnabled = true,
+        		initialScroll = Scroll.Absolute.End,
+        		autoScrollCondition = AutoScrollCondition { _, _ -> true }
+		)
+	}

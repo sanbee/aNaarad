@@ -60,6 +60,7 @@ import com.patrykandpatrick.vico.compose.cartesian.axis.rememberStart
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLine
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
+import com.patrykandpatrick.vico.compose.cartesian.VicoScrollState
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
 import com.patrykandpatrick.vico.compose.common.fill
@@ -225,16 +226,52 @@ fun SensorsScreen(
                 // 2. When plotTimerange is modified in Settings (e.g. "2d" -> "1d"), key("1d") detects the change,
                 //    discards old manual zoom/scroll states, and instantiates fresh VicoZoomState (Zoom.Content)
                 //    and VicoScrollState (Scroll.Absolute.End). This displays 100% of all data for the new range on screen.
-                val (zoomState, scrollState) = key(uiState.plotTimerange) {
-                    rememberVicoZoomState(
-                        zoomEnabled = true,
-                        initialZoom = Zoom.Content
-                    ) to rememberVicoScrollState(
-                        scrollEnabled = true,
-                        initialScroll = Scroll.Absolute.End,
-                        autoScrollCondition = AutoScrollCondition { _, _ -> true }
-                    )
-                }
+
+		// 1. Before Live Pings: scrollState is initialized during screen setup.
+		// 2. When Live Pings Arrive: The autoScrollCondition lambda
+		// executes. Since initialization has finished, scrollState is
+		// non-null:
+		//    scrollState.value >= scrollState.maxValue checks if you are at
+		//    the right edge.
+		//
+		//    Returns true if you are at the right edge -> Live ping
+		//    auto-scrolls forward.
+		//
+		//    Returns false if you scrolled left -> Live ping does NOT jump
+		//    your view.
+
+		var scrollState: VicoScrollState? = null
+
+		val (zoomState, newScrollState) = key(uiState.plotTimerange) {
+		    rememberVicoZoomState(
+			zoomEnabled = true,
+			initialZoom = Zoom.Content
+		    ) to rememberVicoScrollState(
+			scrollEnabled = true,
+			initialScroll = Scroll.Absolute.End,
+			// Smart scroll: Scroll when pings arrive if
+			// the right edge is exposed.  Otherwise do
+			// not scroll if the user is viewing older
+			// data on the left.
+			autoScrollCondition = AutoScrollCondition { _, _ ->
+                            scrollState?.let { it.value >= it.maxValue } ?: true
+                        }
+		    )
+		}
+		scrollState = newScrollState
+
+
+                // val (zoomState, scrollState) = key(uiState.plotTimerange) {
+                //     rememberVicoZoomState(
+                //         zoomEnabled = true,
+                //         initialZoom = Zoom.Content
+                //     ) to rememberVicoScrollState(
+                //         scrollEnabled = true,
+                //         initialScroll = Scroll.Absolute.End,
+		// 	autoScrollCondition = AutoScrollCondition { _, _ -> scrollState.value == scrollState.maxValue }
+                //         //autoScrollCondition = AutoScrollCondition { _, _ -> true } // Scroll to the lastest data when it arrives
+                //     )
+                // }
 
 
                 CartesianChartHost(
