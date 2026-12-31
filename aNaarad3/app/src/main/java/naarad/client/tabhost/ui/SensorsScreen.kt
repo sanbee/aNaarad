@@ -17,6 +17,7 @@
 
 package naarad.client.tabhost.ui
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -240,12 +241,8 @@ fun SensorsScreen(
                     chart = chart,
                     animationSpec = null,
                     modelProducer = plotViewModel.modelProducer,
-                    modifier = Modifier.fillMaxSize().weight(1f),
-                    scrollState = rememberVicoScrollState(
-                        scrollEnabled = true,
-                        initialScroll = Scroll.Absolute.End,
-                        autoScrollCondition = AutoScrollCondition { _, _ -> true }
-                    ),
+                    modifier = Modifier.fillMaxSize().weight(1f).testTag("CartesianChartHost"),
+                    scrollState = scrollState,
                     zoomState = zoomState
                 )
             }
